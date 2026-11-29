@@ -108,12 +108,34 @@ class DispatcherTest(unittest.TestCase):
         template = "\n".join(f"## {heading}\n\n<!-- Fill this -->\n" for heading in headings)
         body = "\n".join(f"## {heading}\n\nEvidence for {heading}.\n" for heading in headings)
         approval.validate_pr_body(template, body)
+        approval.validate_pr_body("# Pull request\n" + template, "# Pull request\n" + body)
         with self.assertRaisesRegex(ValueError, "Proof"):
             approval.validate_pr_body(template, body.replace("Evidence for Proof.", "<!-- TODO -->"))
         with self.assertRaisesRegex(ValueError, "Scope"):
             approval.validate_pr_body(template, "Approved Factory handoff for #7.")
         self.assertNotEqual(approval.approval_digest("diff", body),
                             approval.approval_digest("diff", body + "\nEdited."))
+
+    def test_approval_rejects_an_existing_draft_with_an_edited_description(self):
+        approval = dispatch.approval
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            (path / "approval.patch").write_bytes(b"patch")
+            body = "## Summary\n\nApproved."
+            digest = approval.approval_digest("diff", body)
+            args = SimpleNamespace(resume_approval=digest, scheduler_dir=path, repo="owner/repo")
+            record = {"worktree": temp, "base_head": "base", "head": "head", "base": "main",
+                      "digest": digest, "pr_body": body, "commit": "commit"}
+            drafts = '[{"number":12,"state":"OPEN","isDraft":true,"isCrossRepository":false,' \
+                     '"headRefOid":"commit","baseRefName":"main","body":"Altered."}]'
+            with patch.object(approval, "snapshot", return_value=("head", "tree", b"patch", "diff")), \
+                 patch.object(approval, "pr_template", return_value="## Summary"), \
+                 patch.object(approval, "git", return_value="tree base"), \
+                 patch.object(approval, "command", return_value=drafts) as command:
+                with self.assertRaisesRegex(ValueError, "description does not match"):
+                    approval.publish(args, 7, record)
+                command.assert_called_once()
+            self.assertFalse((path / "handoff.json").exists())
 
     def test_approval_snapshot_includes_untracked_change_and_rejects_mutation(self):
         with tempfile.TemporaryDirectory() as temp:

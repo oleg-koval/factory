@@ -66,9 +66,20 @@ def pr_template(path, base):
 
 def sections(markdown):
     clean = re.sub(r"<!--.*?-->", "", markdown, flags=re.DOTALL)
-    parts = re.split(r"^ {0,3}#{1,6} +(.+?) *#* *$", clean, flags=re.MULTILINE)
-    return {parts[i].strip(): parts[i + 1].strip() for i in range(1, len(parts), 2)}
-
+    headings = {}
+    parents = []
+    for line in clean.splitlines():
+        heading = re.fullmatch(r" {0,3}(#{1,6}) +(.+?) *#* *", line)
+        if heading:
+            level, name = len(heading[1]), heading[2].strip()
+            while parents and parents[-1][0] >= level:
+                parents.pop()
+            parents.append((level, name))
+            headings.setdefault(name, False)
+        elif line.strip():
+            for _, name in parents:
+                headings[name] = True
+    return headings
 
 def validate_pr_body(template, body):
     expected = sections(template)
@@ -141,11 +152,13 @@ def publish(args, issue, record):
 
     prs = json.loads(command("gh", "pr", "list", "-R", args.repo, "--state", "all",
                              "--head", branch, "--limit", "2", "--json",
-                             "number,state,isDraft,headRefOid,isCrossRepository,baseRefName"))
+                             "number,state,isDraft,headRefOid,isCrossRepository,baseRefName,body"))
     if len(prs) > 1 or any(pr["state"] != "OPEN" or not pr["isDraft"] or pr["isCrossRepository"]
                           or pr["headRefOid"] != commit or pr["baseRefName"] != record["base"] for pr in prs):
         raise ValueError("existing PR does not match the approved draft")
     if prs:
+        if prs[0]["body"].strip() != body:
+            raise ValueError("existing draft description does not match the approved text")
         number = prs[0]["number"]
     else:
         url = command("gh", "pr", "create", "-R", args.repo, "--draft", "--head", branch, "--base", record["base"],
