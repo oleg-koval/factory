@@ -1,15 +1,6 @@
 # Phase 6: stop and ask
 
-## Optional improvement pilot
-
-When explicitly opted into the manual improvement pilot, follow
-[`improvement-pilot.md`](improvement-pilot.md) alongside this closeout. It adds
-pilot notes to existing `receipts.md` rows; it does not change Phase 6 report
-requirements, gates, receipt schema, phase dispatch, or approval and
-publication rules. The pilot owner may append the optional cohort summary to
-the existing Phase 6 report after its required contents. Normal runs skip it.
-Evaluate its recurrence pilot before deciding whether to run the separate
-Contax first-milestone pilot.
+Opted in? [Follow the pilot](improvement-pilot.md).
 
 ## 1. Write the report
 
