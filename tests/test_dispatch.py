@@ -101,6 +101,60 @@ class DispatcherTest(unittest.TestCase):
                 self.assertEqual(report.call_args.args[1]["decision"], "review-capacity")
                 worker.assert_not_called()
 
+    def test_pr_description_requires_filled_charter_sections_and_binds_approval(self):
+        approval = dispatch.approval
+        headings = ("TL;DR (for humans)", "Problem", "Data design", "Reuse", "Alternatives",
+                    "Rule conflicts", "Performance", "Scope", "Proof")
+        template = "\n".join(f"## {heading}\n\n<!-- Fill this -->\n" for heading in headings)
+        body = "\n".join(f"## {heading}\n\nEvidence for {heading}.\n" for heading in headings)
+        approval.validate_pr_body(template, body)
+        approval.validate_pr_body("# Pull request\n" + template, "# Pull request\n" + body)
+        with self.assertRaisesRegex(ValueError, "Proof"):
+            approval.validate_pr_body(template, body.replace("Evidence for Proof.", "<!-- TODO -->"))
+        with self.assertRaisesRegex(ValueError, "Scope"):
+            approval.validate_pr_body(template, "Approved Factory handoff for #7.")
+        self.assertNotEqual(approval.approval_digest("diff", body),
+                            approval.approval_digest("diff", body + "\nEdited."))
+
+    def test_invalid_pr_description_keeps_worktree_checkpoint_for_refresh(self):
+        approval = dispatch.approval
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp).resolve()
+            args = SimpleNamespace(scheduler_dir=path, repo="owner/repo")
+            with patch.object(approval, "git", side_effect=[str(path), "https://github.com/owner/repo"] * 2), \
+                 patch.object(approval, "base_ref", return_value=("main", "base")), \
+                 patch.object(approval, "snapshot", return_value=("head", "tree", b"patch", "diff")), \
+                 patch.object(approval, "pr_template", return_value="## Summary"):
+                with self.assertRaisesRegex(ValueError, "Summary"):
+                    approval.prepare(args, 7, path)
+                saved = approval.checkpoint_path(args).read_text()
+                self.assertIn("description_error", saved)
+                self.assertIn(str(path), saved)
+                (path / "approval-pr-body.md").write_text("## Summary\n\nCorrected.")
+                approval.prepare(args, 7, path)
+                self.assertNotIn("description_error", approval.checkpoint_path(args).read_text())
+
+    def test_approval_rejects_an_existing_draft_with_an_edited_description(self):
+        approval = dispatch.approval
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            (path / "approval.patch").write_bytes(b"patch")
+            body = "## Summary\n\nApproved."
+            digest = approval.approval_digest("diff", body)
+            args = SimpleNamespace(resume_approval=digest, scheduler_dir=path, repo="owner/repo")
+            record = {"worktree": temp, "base_head": "base", "head": "head", "base": "main",
+                      "digest": digest, "pr_body": body, "commit": "commit"}
+            drafts = '[{"number":12,"state":"OPEN","isDraft":true,"isCrossRepository":false,' \
+                     '"headRefOid":"commit","baseRefName":"main","body":"Altered."}]'
+            with patch.object(approval, "snapshot", return_value=("head", "tree", b"patch", "diff")), \
+                 patch.object(approval, "pr_template", return_value="## Summary"), \
+                 patch.object(approval, "git", return_value="tree base"), \
+                 patch.object(approval, "command", return_value=drafts) as command:
+                with self.assertRaisesRegex(ValueError, "description does not match"):
+                    approval.publish(args, 7, record)
+                command.assert_called_once()
+            self.assertFalse((path / "handoff.json").exists())
+
     def test_approval_snapshot_includes_untracked_change_and_rejects_mutation(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp)

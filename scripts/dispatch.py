@@ -79,6 +79,9 @@ def dispatch(args, *, worker):
     if getattr(args, "prepare_approval", False):
         worktree_file = args.scheduler_dir / "approval-worktree"
         worktree_file.unlink(missing_ok=True)
+        pr_body_file = args.scheduler_dir / "approval-pr-body.md"
+        pr_body_file.unlink(missing_ok=True)
+        env["FACTORY_PR_BODY_FILE"] = str(pr_body_file)
         env["FACTORY_APPROVAL_WORKTREE_FILE"] = str(worktree_file)
     completed = subprocess.run([*args.worker, url], env=env, pass_fds=(worker,))
     if completed.returncode:
@@ -224,14 +227,17 @@ def main():
                     record = json.loads(pending.read_text())
                     if args.concurrent or not issue or (record["repo"], record["issue"]) != (args.repo, int(issue[1])):
                         raise ValueError("approval checkpoint does not match the active run")
-                    if args.resume_approval is not None:
-                        approval.publish(args, int(issue[1]), record)
-                        succeeded.write_text(marker + "\n")
-                        return reconcile_handoff(args, int(issue[1]))
                     if args.refresh_approval:
                         if "commit" in record:
                             raise ValueError("publication already started; recover the existing handoff")
                         record["digest"] = approval.prepare(args, int(issue[1]), record["worktree"])
+                        record.pop("description_error", None)
+                    if record.get("description_error"):
+                        raise ValueError(record["description_error"] + "; correct the description and refresh approval")
+                    if args.resume_approval is not None:
+                        approval.publish(args, int(issue[1]), record)
+                        succeeded.write_text(marker + "\n")
+                        return reconcile_handoff(args, int(issue[1]))
                     report(args.repo, {"decision": "approval-pending", "issue": int(issue[1]),
                                       "digest": record["digest"], "patch": str(args.scheduler_dir / "approval.patch")})
                     return 0
