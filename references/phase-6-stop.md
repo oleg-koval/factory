@@ -1,5 +1,7 @@
 # Phase 6: stop and ask
 
+Opted in? [Follow the pilot](improvement-pilot.md).
+
 ## 1. Write the report
 
 `.factory/<slug>/report.md`, in this order:
