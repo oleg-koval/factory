@@ -107,14 +107,20 @@ def prepare(args, issue, path):
     head, _, patch, digest = snapshot(path, remote_head)
     template = pr_template(path, remote_head)
     draft = args.scheduler_dir / "approval-pr-body.md"
-    if template and not draft.is_file():
-        raise ValueError("target repository has a PR template; worker must supply a description")
-    body = draft.read_text().strip() if draft.is_file() else f"Approved Factory handoff for #{issue}."
-    validate_pr_body(template, body)
+    body = draft.read_text().strip() if draft.is_file() else (
+        "" if template else f"Approved Factory handoff for #{issue}."
+    )
     digest = approval_digest(digest, body)
+    record = dict(repo=args.repo, issue=issue, worktree=str(path.resolve()), head=head,
+                  base=base, base_head=remote_head, digest=digest, pr_body=body)
+    try:
+        validate_pr_body(template, body)
+    except ValueError as error:
+        record["description_error"] = str(error)
     (args.scheduler_dir / "approval.patch").write_bytes(patch)
-    save(checkpoint_path(args), dict(repo=args.repo, issue=issue, worktree=str(path.resolve()),
-                                    head=head, base=base, base_head=remote_head, digest=digest, pr_body=body))
+    save(checkpoint_path(args), record)
+    if "description_error" in record:
+        raise ValueError(record["description_error"])
     return digest
 
 

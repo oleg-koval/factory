@@ -116,6 +116,24 @@ class DispatcherTest(unittest.TestCase):
         self.assertNotEqual(approval.approval_digest("diff", body),
                             approval.approval_digest("diff", body + "\nEdited."))
 
+    def test_invalid_pr_description_keeps_worktree_checkpoint_for_refresh(self):
+        approval = dispatch.approval
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp).resolve()
+            args = SimpleNamespace(scheduler_dir=path, repo="owner/repo")
+            with patch.object(approval, "git", side_effect=[str(path), "https://github.com/owner/repo"] * 2), \
+                 patch.object(approval, "base_ref", return_value=("main", "base")), \
+                 patch.object(approval, "snapshot", return_value=("head", "tree", b"patch", "diff")), \
+                 patch.object(approval, "pr_template", return_value="## Summary"):
+                with self.assertRaisesRegex(ValueError, "Summary"):
+                    approval.prepare(args, 7, path)
+                saved = approval.checkpoint_path(args).read_text()
+                self.assertIn("description_error", saved)
+                self.assertIn(str(path), saved)
+                (path / "approval-pr-body.md").write_text("## Summary\n\nCorrected.")
+                approval.prepare(args, 7, path)
+                self.assertNotIn("description_error", approval.checkpoint_path(args).read_text())
+
     def test_approval_rejects_an_existing_draft_with_an_edited_description(self):
         approval = dispatch.approval
         with tempfile.TemporaryDirectory() as temp:
