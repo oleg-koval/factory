@@ -34,7 +34,7 @@ b2. **Teeth check**, role `teeth-check`, for each new regression test. Brief: th
    Setup, collection and runner failures are inconclusive. Restore the fix, rerun the file,
    and quote all runs in `receipts.md`. If the reverted test passes, revise it.
 c. **Checkpoint**, role `mechanical-leaf`: `git add` only the files the milestone block lists - never `git add .`, even in
-   the worktree - commit `factory(M<n>): <goal>`, return the sha. Append a row to `receipts.md`
+   the worktree - commit `<type>(factory): M<n> <goal>` with an allowed Conventional Commit type, return the sha. Append a row to `receipts.md`
    and set the milestone's `sha` in `state.milestones`.
 d. **Review**, role `milestone-reviewer` (fresh context, read-only). Skipped when
    `state.depth == "light"` (the whole-change review in Phase 5 still runs regardless of depth);
@@ -49,7 +49,7 @@ d. **Review**, role `milestone-reviewer` (fresh context, read-only). Skipped whe
    Ask whether each invariant holds across every shown commit; one diff cannot reveal a later
    writer that breaks an earlier read.
 e. **Fix loop**, role `fixer` with the reviewer's findings, then step c (new commit
-   `factory(M<n>): fix <short>`), then step d again. Increment `state.loops.fixer["M<n>"]`.
+   `fix(factory): M<n> <short>`), then step d again. Increment `state.loops.fixer["M<n>"]`.
    A third `VERDICT: FIX` means stop: set `terminal: blocked`, go to Phase 6 for the report with the findings.
 f. **Release checkpoint**: demonstrate the result. For `preview`, deploy with required
    authority; record target, verification, and rollback in `receipts.md`. An unattended run
