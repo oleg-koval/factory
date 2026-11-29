@@ -79,6 +79,9 @@ def dispatch(args, *, worker):
     if getattr(args, "prepare_approval", False):
         worktree_file = args.scheduler_dir / "approval-worktree"
         worktree_file.unlink(missing_ok=True)
+        pr_body_file = args.scheduler_dir / "approval-pr-body.md"
+        pr_body_file.unlink(missing_ok=True)
+        env["FACTORY_PR_BODY_FILE"] = str(pr_body_file)
         env["FACTORY_APPROVAL_WORKTREE_FILE"] = str(worktree_file)
     completed = subprocess.run([*args.worker, url], env=env, pass_fds=(worker,))
     if completed.returncode:

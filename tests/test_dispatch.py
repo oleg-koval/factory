@@ -101,6 +101,20 @@ class DispatcherTest(unittest.TestCase):
                 self.assertEqual(report.call_args.args[1]["decision"], "review-capacity")
                 worker.assert_not_called()
 
+    def test_pr_description_requires_filled_charter_sections_and_binds_approval(self):
+        approval = dispatch.approval
+        headings = ("TL;DR (for humans)", "Problem", "Data design", "Reuse", "Alternatives",
+                    "Rule conflicts", "Performance", "Scope", "Proof")
+        template = "\n".join(f"## {heading}\n\n<!-- Fill this -->\n" for heading in headings)
+        body = "\n".join(f"## {heading}\n\nEvidence for {heading}.\n" for heading in headings)
+        approval.validate_pr_body(template, body)
+        with self.assertRaisesRegex(ValueError, "Proof"):
+            approval.validate_pr_body(template, body.replace("Evidence for Proof.", "<!-- TODO -->"))
+        with self.assertRaisesRegex(ValueError, "Scope"):
+            approval.validate_pr_body(template, "Approved Factory handoff for #7.")
+        self.assertNotEqual(approval.approval_digest("diff", body),
+                            approval.approval_digest("diff", body + "\nEdited."))
+
     def test_approval_snapshot_includes_untracked_change_and_rejects_mutation(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp)

@@ -82,7 +82,13 @@ dispatcher. The worktree must descend from the repository's current default bran
 includes milestone commits and local changes. Publication squashes the approved tree onto
 the recorded base, while local milestone commits remain in the worker's worktree.
 
-Review `approval.patch` in the scheduler directory. Ordinary enabled invocations report
+If the repository has a default PR template, the worker writes a filled description to
+`FACTORY_PR_BODY_FILE`, using the template headings and recording the issue, scope, and
+actual verification. Factory rejects required sections that are missing or contain only
+template comments. Repositories without a template can use the default short handoff.
+
+Review `approval.patch` and the worker's `approval-pr-body.md` in the scheduler directory.
+The digest covers both the diff and the description. Ordinary enabled invocations report
 the pending checkpoint and keep its slot occupied. An operator authorizes the exact
 checkpoint digest by passing it as `--resume-approval DIGEST` in place of `--enable`
 and omitting the worker command. The scheduler checks the snapshot before committing
