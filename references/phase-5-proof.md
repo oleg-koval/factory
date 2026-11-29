@@ -90,7 +90,7 @@ the expensive concurrency defects live in the orderings nobody wrote a test for.
 
 ## 5. Polish
 
-Role `polish`, once, after the review is clean. Commit `factory: polish`.
+Role `polish`, once, after the review is clean. Commit `chore(factory): polish the completed change`.
 
 Speak once, under 8 lines: AC proven count, hard-rule hits, blast-radius file count,
 invariant-pass verdicts, review summary.
