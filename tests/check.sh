@@ -118,7 +118,8 @@ f4=$root/references/phase-4-milestones.md
 grep -q "Filled in by a later task" $f4 && f "phase 4 still a stub"
 for r in e2e-tester implementer mechanical-leaf milestone-reviewer fixer; do grep -q "\`$r\`" $f4 || f "phase 4 lacks role $r"; done
 grep -q "FAIL for the right reason" $f4 || f "phase 4 lacks watch-it-fail step"
-grep -qF "<type>(factory): M<n> <goal>" $f4 || f "phase 4 lacks checkpoint commit format"
+grep -qF "<type>(factory): <goal> (M<n>)" $f4 || f "phase 4 lacks checkpoint commit format"
+grep -qF "fix(factory): <short> (M<n>)" $f4 || f "phase 4 lacks fix commit format"
 grep -q "VERDICT: FIX" $f4 || f "phase 4 lacks reviewer verdict handling"
 grep -q "third" $f4 || f "phase 4 lacks third-FIX stop rule"
 grep -qi "compact" $f4 || f "phase 4 lacks compaction point"
