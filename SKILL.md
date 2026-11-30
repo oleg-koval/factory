@@ -98,10 +98,10 @@ From Phase 0b, use `state.isolation.worktree` as cwd for every command and leaf 
 ## Terminal states
 
 `ready-for-commit` (gated, unpushed), `pending-delivery` (pushed, PR open, checks pending/failing),
-`delivered` (pushed, PR open, green checks, ACs met),
-`delivered-with-gaps` (≥1 AC `unrunnable`, needs `state.gaps.accepted_by`), `blocked`
+`delivered` (merged or user-accepted open PR, required checks green, ACs met),
+`delivered-with-gaps` (same PR/check requirements, ≥1 AC `unrunnable`, user-accepted gaps), `blocked`
 (loop max, unresolved role, open question),
 `intentionally-unchanged` (Phase 1 `no-change`/`config-or-data` confirmed).
 
-Isolation: `state.isolation.accepted_by` (Phase 0b) gates `delivered*`.
-Set state only after `scripts/gate.py` runs and its output is quoted.
+In-place isolation requires `state.isolation.accepted_by`.
+Set state only after quoting `scripts/gate.py` output.
