@@ -43,10 +43,9 @@ python3 <skill-dir>/scripts/gate.py .factory/<slug> --terminal <wanted>
 command has run and been quoted.
 
 - `GATE: PASS` (exit 0) -> set the state you asked for.
-- `GATE: BLOCKED` (exit 1) -> you may NOT set it. Read the reasons, fix what is fixable (they
-  name the file and the key), and run it again. A reason you cannot fix is the run's terminal
-  state: unanswered blocking question or a `failed` AC means `blocked`; an `unrunnable` AC means
-  `delivered-with-gaps`.
+- `GATE: BLOCKED` (exit 1) -> do not set it. Fix actionable reasons and rerun. An unresolved
+  blocker or `failed` AC stays `blocked`. Claim `delivered-with-gaps` only for an `unrunnable` AC
+  with user-accepted gaps after a passing gate.
 
 Before push/PR use `ready-for-commit`; pending/failing PR checks mean `pending-delivery`.
 Quote the live observation and follow `references/delivery.md` for transitions.
