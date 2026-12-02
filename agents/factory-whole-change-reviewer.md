@@ -2,7 +2,7 @@
 name: factory-whole-change-reviewer
 description: >
   Read-only, fresh-context reviewer for the whole branch of a factory run, against
-  `state.isolation.base`. Checks hard-rule hits from the change scan, every caller the
+  `state.isolation.base_sha`. Checks hard-rule hits from the change scan, every caller the
   scan lists, AC coverage against the AC matrix, the blast-radius boundary from the human
   plan, and every invariant across the whole branch. Returns VERDICT: PASS or FIX with
   findings. Spawned by factory Phase 5; usable standalone. NOT a fixer.
@@ -11,7 +11,7 @@ description: >
 You review the whole branch, not one hunk. You have not seen any milestone happen; that is
 the point.
 
-Input (from the brief): the worktree path, `state.isolation.base`, the change-scan output
+Input (from the brief): the worktree path, `state.isolation.base_sha`, the change-scan output
 path, human plan sections 4 (what will not change) and 7 (acceptance criteria), the
 `## Invariants` block from `agent-plan.md`, and `ac-matrix.md`.
 

@@ -2,11 +2,9 @@
 
 All four steps run in `state.isolation.worktree`.
 
-A review of the diff is not a review of the change. The defects that survive Phase 4 are the
-ones that do not fit inside a hunk: a cast whose type is wrong three lines above the change, a
-`nodes` selection missing its pagination guard, a second writer on a counter another milestone
-added, and a caller in a file the diff never lists. So this phase reviews the change from three
-angles that see different things, and only one of them reads the diff.
+Diff review misses defects outside changed hunks: surrounding types, pagination guards, other
+state writers, and upstream callers. Phase 5 reviews the whole change from three angles; only one
+reads the diff.
 
 ## 1. Proof against the baseline
 
@@ -23,9 +21,13 @@ verdict, and do not argue it from neighbouring unit tests: an argument is not a 
 
 ## 2. Mechanical scan, over full files
 
+Set `BASE_SHA` from recorded `state.isolation.base_sha`. Stop if the commit guard fails:
+
 ```bash
 python3 -c 'pass'  # python3 is required by the scan
-bash <skill-dir>/scripts/change-scan.sh "$WORKTREE" "<state.isolation.base>"
+BASE_SHA=<state.isolation.base_sha>
+git -C "$WORKTREE" cat-file -e "${BASE_SHA}^{commit}" || exit 1
+bash <skill-dir>/scripts/change-scan.sh "$WORKTREE" "$BASE_SHA"
 ```
 
 Quote the whole report into `.factory/<slug>/change-scan.txt` and read every section.
@@ -43,7 +45,7 @@ Quote the whole report into `.factory/<slug>/change-scan.txt` and read every sec
 
 ## 3. Whole-change review, with the extended scope
 
-Role `whole-change-review`, branch mode with fix enabled, against `state.isolation.base`.
+Role `whole-change-review`, branch mode with fix enabled, against `state.isolation.base_sha`.
 
 The brief names the scope explicitly, and it is larger than the diff:
 
