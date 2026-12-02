@@ -44,8 +44,8 @@ command has run and been quoted.
 
 - `GATE: PASS` (exit 0) -> set the state you asked for.
 - `GATE: BLOCKED` (exit 1) -> do not set it. Fix actionable reasons and rerun. An unresolved
-  blocker or `failed` AC stays `blocked`. Claim `delivered-with-gaps` only for an `unrunnable` AC
-  with user-accepted gaps after a passing gate.
+  blocker or `failed` AC stays `blocked`. Claim `delivered-with-gaps` only for an `unrunnable` AC,
+  after the user accepts named gaps and the gate passes.
 
 Before push/PR use `ready-for-commit`; pending/failing PR checks mean `pending-delivery`.
 Quote the live observation and follow `references/delivery.md` for transitions.
