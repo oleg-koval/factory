@@ -10,17 +10,24 @@ The default is a git worktree on its own branch, at a path outside the main chec
 
 ## 1. Find the repo and verify the target branch live
 
-The target branch differs per repo and per policy, so read it rather than assume it:
+Target branch is repo-specific. List remote heads, not possibly stale local refs:
 
 ```bash
 REPO=$(git -C "$CWD" rev-parse --show-toplevel)
-git -C "$REPO" fetch origin --prune --quiet
-git -C "$REPO" branch -r | sed 's/^ *//'          # what actually exists on the remote
+git -C "$REPO" ls-remote --heads origin
 ```
 
-Pick the branch feature work targets in THIS repo (`staging` where it exists, `production`
-where the repo has no staging). If the remote has neither, ask the user in one question. Record
-the branch you picked and the remote sha you resolved it to.
+Choose `staging` if listed, else `production` if listed. If neither is listed, ask the user.
+Set `TARGET` to that branch. Fetch its explicit source:destination refspec; this one-off fetch
+does not change config. Resolve the pinned SHA only after the fetch succeeds; stop on failure:
+
+```bash
+TARGET=<staging|production>
+BASE_SHA=$(git -C "$REPO" fetch --quiet origin "refs/heads/${TARGET}:refs/remotes/origin/${TARGET}" &&
+  git -C "$REPO" rev-parse --verify "refs/remotes/origin/${TARGET}^{commit}")
+```
+
+Record `TARGET` and `BASE_SHA`.
 
 ## 2. Create the worktree
 
@@ -29,7 +36,7 @@ SLUG=<state.slug>
 BRANCH=<ticket-id-lowercased>-<short-slug>          # never mentions the assistant
 WT="$HOME/.factory/worktrees/$SLUG"
 
-git -C "$REPO" worktree add -b "$BRANCH" "$WT" "origin/<target>"
+git -C "$REPO" worktree add -b "$BRANCH" "$WT" "$BASE_SHA"
 git -C "$WT" rev-parse HEAD
 git -C "$WT" status --porcelain                     # must be empty
 ```
