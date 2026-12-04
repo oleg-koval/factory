@@ -46,9 +46,10 @@ Factory moves one phase at a time:
 
 Terminal states are `ready-for-commit`, `pending-delivery`, `delivered`, `delivered-with-gaps`,
 `blocked`, and `intentionally-unchanged`. The [delivery contract](references/delivery.md) defines
-these gates. `pending-delivery` requires an open PR at the exact pushed head, with required checks
-pending or failing. `delivered` requires completed proof (all ACs met and questions answered),
-green required checks on that exact head, and a merged PR or explicit user acceptance of an open PR.
+these gates. `pending-delivery` requires passed local gates and an open PR at the exact pushed
+head with required checks pending or failing. `delivered` requires completed proof (all ACs met
+and questions answered), green required checks on that exact head, and a merged PR or explicit
+user acceptance of an open PR.
 
 ## Install for AI agents
 
