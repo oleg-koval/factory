@@ -27,7 +27,7 @@ Set `BASE_SHA` from recorded `state.isolation.base_sha`. Stop if the commit guar
 python3 -c 'pass'  # python3 is required by the scan
 BASE_SHA=<state.isolation.base_sha>
 git -C "$WORKTREE" cat-file -e "${BASE_SHA}^{commit}" || exit 1
-bash <skill-dir>/scripts/change-scan.sh "$WORKTREE" "$BASE_SHA"
+bash <skill-dir>/scripts/change-scan.sh "$WORKTREE" "$BASE_SHA" ".factory/<slug>/human-plan.md"
 ```
 
 Quote the whole report into `.factory/<slug>/change-scan.txt` and read every section.
@@ -42,6 +42,7 @@ Quote the whole report into `.factory/<slug>/change-scan.txt` and read every sec
   never lists them.
 - **concurrency markers**: when this section is non-empty, step 4 is MANDATORY.
 - **migrations**: not undone by a feature flag. Name its rollback in the report.
+- **feature flag**: scan checks only for the plan's key text in the diff; test flag behavior separately.
 
 ## 3. Whole-change review, with the extended scope
 
