@@ -21,8 +21,10 @@ passes and prints a `FAIL` line for each check that does not. The site has its o
 
 ## Report a problem
 
-Use the issue templates. If Factory said a run was delivered and it was not, use "Factory said
-delivered but it wasn't". Paste real output and redact anything private.
+Report security vulnerabilities privately using the [security reporting instructions](SECURITY.md#reporting-a-vulnerability).
+
+For other problems, use the issue templates. If Factory said a run was delivered and it was not,
+use "Factory said delivered but it wasn't". Paste real output and redact anything private.
 
 ## Propose a hard rule
 
