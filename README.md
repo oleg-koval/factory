@@ -40,7 +40,7 @@ Factory moves one phase at a time:
 2. Isolate: create a clean worktree and measure the existing baseline there.
 3. Diagnose: reproduce the problem and name what remains unknown.
 4. Plan: write the human plan and close blocking questions before code.
-5. Build: lock approved scope, make the end-to-end test fail first, and verify each milestone's release checkpoint.
+5. Build: lock approved scope, make a test suited to the change fail first, and verify each milestone's release checkpoint. See the [milestone workflow](references/phase-4-milestones.md).
 6. Prove: remove the fix, rerun the test, scan the full changed files, and review the branch.
 7. Stop: run the executable gate and issue one honest terminal state.
 
