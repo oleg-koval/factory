@@ -134,7 +134,7 @@ Sentry URL, or plain-language request. Use `resume <slug>` to continue a gated r
   the private-reporting gate required before publication.
 - [`CHANGELOG.md`](CHANGELOG.md) ties product rules to the failures that changed them.
 
-Run the same gate used by CI:
+Follow the [contributor setup](CONTRIBUTING.md#run-the-checks), then run the same gate used by CI:
 
 ```bash
 zsh tests/check.sh
