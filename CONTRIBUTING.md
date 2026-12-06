@@ -5,7 +5,11 @@ have been received yet.
 
 ## Run the checks
 
+Use Python 3.12 in an active virtual environment. Install the test dependencies before running
+the checks.
+
 ```bash
+python3 -m pip install -r tests/requirements.txt
 zsh tests/check.sh
 python3 scripts/verify-proof.py
 python3 scripts/verify-seo-spec.py
