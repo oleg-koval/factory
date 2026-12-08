@@ -16,8 +16,12 @@ let fixtureDir;
 let server;
 let origin;
 
-async function runChecked(command, args, cwd) {
-  const child = spawn(command, args, { cwd, stdio: ["ignore", "pipe", "pipe"] });
+async function runChecked(command, args, cwd, timeoutMs = 0) {
+  const child = spawn(command, args, {
+    cwd,
+    stdio: ["ignore", "pipe", "pipe"],
+    ...(timeoutMs > 0 && { signal: AbortSignal.timeout(timeoutMs) }),
+  });
   let output = "";
   for (const stream of [child.stdout, child.stderr]) {
     stream.setEncoding("utf8");
@@ -115,7 +119,7 @@ before(async () => {
   try {
     await runChecked("git", ["cat-file", "-e", `${baselineCommit}^{commit}`], repoDir);
   } catch {
-    await runChecked("git", ["fetch", "--no-tags", "origin", baselineCommit], repoDir);
+    await runChecked("git", ["fetch", "--no-tags", "origin", baselineCommit], repoDir, 30_000);
     await runChecked("git", ["cat-file", "-e", `${baselineCommit}^{commit}`], repoDir);
   }
   const siteDir = await extractBaseline();
