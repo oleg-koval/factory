@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { after, before, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { ensureBaselineCommit, runChecked } from "./hydration-baseline-git.mjs";
 
 const baselineCommit = "7a774c4a1bce4e7d51649c328912fe6907443ed3";
 const repoDir = fileURLToPath(new URL("../..", import.meta.url));
@@ -15,21 +16,6 @@ const expectedH1 = "A blocked run passed the delivery gate.";
 let fixtureDir;
 let server;
 let origin;
-
-async function runChecked(command, args, cwd) {
-  const child = spawn(command, args, { cwd, stdio: ["ignore", "pipe", "pipe"] });
-  let output = "";
-  for (const stream of [child.stdout, child.stderr]) {
-    stream.setEncoding("utf8");
-    stream.on("data", (chunk) => { output = (output + chunk).slice(-16_000); });
-  }
-  const code = await new Promise((done, reject) => {
-    child.once("error", reject);
-    child.once("close", done);
-  });
-  if (code !== 0) throw new Error(`${command} ${args.join(" ")} failed (${code})\n${output}`);
-  return output;
-}
 
 async function extractBaseline() {
   fixtureDir = await mkdtemp(join(tmpdir(), "factory-hydration-baseline-"));
@@ -112,7 +98,10 @@ async function startServer(siteDir) {
 }
 
 before(async () => {
-  await runChecked("git", ["cat-file", "-e", `${baselineCommit}^{commit}`], repoDir);
+  await ensureBaselineCommit(
+    () => runChecked("git", ["cat-file", "-e", `${baselineCommit}^{commit}`], repoDir),
+    () => runChecked("git", ["fetch", "--no-tags", "origin", baselineCommit], repoDir, 30_000),
+  );
   const siteDir = await extractBaseline();
   console.log(`AC-1 testing archived baseline ${baselineCommit}`);
   await runChecked("npm", ["ci", "--no-audit", "--no-fund"], siteDir);
