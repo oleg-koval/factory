@@ -112,7 +112,12 @@ async function startServer(siteDir) {
 }
 
 before(async () => {
-  await runChecked("git", ["cat-file", "-e", `${baselineCommit}^{commit}`], repoDir);
+  try {
+    await runChecked("git", ["cat-file", "-e", `${baselineCommit}^{commit}`], repoDir);
+  } catch {
+    await runChecked("git", ["fetch", "--no-tags", "origin", baselineCommit], repoDir);
+    await runChecked("git", ["cat-file", "-e", `${baselineCommit}^{commit}`], repoDir);
+  }
   const siteDir = await extractBaseline();
   console.log(`AC-1 testing archived baseline ${baselineCommit}`);
   await runChecked("npm", ["ci", "--no-audit", "--no-fund"], siteDir);
