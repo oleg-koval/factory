@@ -13,8 +13,9 @@ otherwise omit it or set `false`. Partial lists never prove roadmap completion.
 
 Include `next_owner` for the next responsible person. Each blocker names `missing_evidence` or
 `next_action`, `owner`, and `unaffected_work` that can continue. Record `remote_sha_at` when the
-remote SHA is observed. Keep `remote_sha` and CI's `sha` aligned; CI has its own observation
-timestamp. Running execution needs a fresh `execution_evidence` receipt from a process, terminal
+remote SHA is observed. Keep `remote_sha` and CI's `sha` aligned. Both timestamps, `remote_sha_at`
+and CI's own `at`, must be no more than 24 hours old. Stale evidence yields an `unknown` CI status.
+Running execution needs a fresh `execution_evidence` receipt from a process, terminal
 session, or runtime status. Include the observed state and timestamp from that runtime observation;
 a launch request or queued event is not runtime evidence. The status command reads the last
 appended valid snapshot and never creates, polls, or refreshes evidence. Reads are bounded; corrupt
