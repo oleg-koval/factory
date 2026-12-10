@@ -19,10 +19,11 @@ export async function runChecked(command, args, cwd, timeoutMs = 0) {
   return output;
 }
 
-export async function ensureBaselineCommit(check, fetch) {
+export async function ensureBaselineCommit(check, fetch, isMissing) {
   try {
     await check();
-  } catch {
+  } catch (error) {
+    if (!isMissing(error)) throw error;
     await fetch();
     await check();
   }

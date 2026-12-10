@@ -101,6 +101,7 @@ before(async () => {
   await ensureBaselineCommit(
     () => runChecked("git", ["cat-file", "-e", `${baselineCommit}^{commit}`], repoDir),
     () => runChecked("git", ["fetch", "--no-tags", "origin", baselineCommit], repoDir, 30_000),
+    (error) => /Not a valid object name/.test(error.message),
   );
   const siteDir = await extractBaseline();
   console.log(`AC-1 testing archived baseline ${baselineCommit}`);
