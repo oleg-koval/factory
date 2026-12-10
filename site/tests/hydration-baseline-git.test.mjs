@@ -44,8 +44,24 @@ test("rethrows unrelated Git errors without fetching", async () => {
 });
 
 test("terminates a child process when its timeout expires", async () => {
-  await assert.rejects(
-    runChecked(process.execPath, ["-e", "setTimeout(() => {}, 1000)"], process.cwd(), 30),
-    /abort/i,
-  );
+  let childPid;
+  try {
+    await assert.rejects(
+      runChecked(process.execPath, ["-e", "console.log('pid=' + process.pid); setTimeout(() => {}, 2000)"], process.cwd(), 300),
+      (error) => {
+        childPid = Number(error.message.match(/pid=(\d+)/)?.[1]);
+        assert.ok(childPid > 0);
+        assert.throws(() => process.kill(childPid, 0), { code: "ESRCH" });
+        return /timed out/i.test(error.message);
+      },
+    );
+  } finally {
+    if (childPid) {
+      try {
+        process.kill(childPid, "SIGKILL");
+      } catch {
+        // The timeout may already have exited the child.
+      }
+    }
+  }
 });
