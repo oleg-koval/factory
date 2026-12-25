@@ -152,7 +152,9 @@ Built by [Oleg Koval](https://olegkoval.com/).
 
 ### Overnight steps (opt in)
 
-After attended intake and plan approval through phase 3, run from the isolated
+Use a dedicated clone outside temporary directories with reflogs enabled. Choose
+the branch factory-night/SLUG/work at isolation. After attended intake and
+plan approval through phase 3, run from the isolated
 linked worktree. Keep the approved scope digest outside the agent workspace.
 
 ```sh
@@ -166,6 +168,7 @@ The last JSON line is the receipt. Only ready permits another step. A review
 means phase 5 passed and still requires attended phase 6. Reconcile blocked
 runs before retrying. Use Fleet's goal scheduler for timeouts and stall limits.
 Use a trusted dedicated worker without publishing credentials or external
-tools. Workspace-write can restrict Git metadata writes, so validate local
-commit support on the target sandbox before relying on overnight milestones.
+tools. Workspace-write also receives the linked Git directory, object store and the
+per-goal ref and reflog directories. Do not share the clone with unrelated work.
+Validate local commits on the target sandbox before relying on milestones.
 Never loosen isolation to force progress. Do not edit the run concurrently.

@@ -22,7 +22,7 @@ class OvernightTest(unittest.TestCase):
         subprocess.run(['git', 'init', '-qb', 'main'], check=True)
         subprocess.run(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.com',
                         'commit', '-qm', 'base', '--allow-empty'], check=True)
-        subprocess.run(['git', 'worktree', 'add', '-q', 'night'], check=True)
+        subprocess.run(['git', 'worktree', 'add', '-q', '-b', 'factory-night/demo/work', 'night'], check=True)
         os.chdir('night')
         self.run = Path.cwd() / '.factory' / 'demo'
         self.run.mkdir(parents=True)
@@ -33,7 +33,7 @@ class OvernightTest(unittest.TestCase):
         self.state = dict(slug='demo', source='text', input='demo', depth='light', phase='3', next='4',
                           milestone='M1', bindings_file='roles.json', contract_version=2, terminal=None,
                           loops=dict(reproduce=0, plan_equivalence=0, fixer={}), milestones=[],
-                          isolation=dict(mode='worktree', worktree=str(Path.cwd()), branch='night'),
+                          isolation=dict(mode='worktree', worktree=str(Path.cwd()), branch='factory-night/demo/work'),
                           budget=dict(sessions_used=0, sessions_max=2, leaves_used=0, leaves_max=2))
         self.state['class'] = 'feature'
 
@@ -60,6 +60,13 @@ class OvernightTest(unittest.TestCase):
         self.state['checkpoint_pending'] = None
         self.state['open_questions'] = [dict(blocking=True, text='Choose A?', answer=None)]
         self.assertEqual(self.check_run(True)['questions'], ['Choose A?'])
+
+    def test_git_write_scope(self):
+        roots = overnight.git_write_roots('demo')
+        self.assertEqual(len(roots), 4)
+        self.assertTrue(str(roots[2]).endswith('/refs/heads/factory-night/demo'))
+        with self.assertRaises(ValueError):
+            overnight.git_write_roots('different')
 
     def test_failed_session_is_charged(self):
         cli = Path.cwd().parent / 'codex'

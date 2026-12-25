@@ -65,6 +65,24 @@ def inspect_run(run, pin):
     return result('ready', 'Continue phase ' + nxt)
 
 
+def git_write_roots(slug):
+    """Allow local checkpoint writes only in a dedicated linked worktree."""
+    def path(flag):
+        return Path(subprocess.check_output(['git', 'rev-parse', flag], text=True, timeout=10).strip()).absolute()
+    common = path('--git-common-dir')
+    linked = path('--git-dir')
+    branch = subprocess.check_output(['git', 'branch', '--show-current'], text=True, timeout=10).strip()
+    if (branch != f'factory-night/{slug}/work' or common.name != '.git' or
+            linked.parent != common / 'worktrees' or
+            Path((linked / 'gitdir').read_text().strip()).resolve() != Path.cwd() / '.git'):
+        raise ValueError('Expected dedicated factory-night/SLUG/work branch')
+    roots = [linked, common / 'objects', common / 'refs/heads/factory-night' / slug,
+             common / 'logs/refs/heads/factory-night' / slug]
+    if any(not root.is_dir() or root.resolve() != root for root in roots):
+        raise ValueError('Missing or redirected Git directory')
+    return roots
+
+
 def execute(slug, pin, step):
     if not re.fullmatch('[a-z0-9][a-z0-9._-]{0,79}', slug) or '..' in slug:
         raise ValueError('Invalid slug')
@@ -76,6 +94,8 @@ def execute(slug, pin, step):
             return before
         command = ['bash', HERE / 'run.sh', slug, '--runner', 'codex', '--max', '1',
                    '--', '--ignore-user-config', '--sandbox', 'workspace-write', '--ephemeral']
+        for root in git_write_roots(slug):
+            command.extend(['--add-dir', str(root)])
         child = subprocess.run(command, env=dict(os.environ, FACTORY_OVERNIGHT='1'),
                                stdin=subprocess.DEVNULL, stdout=sys.stderr, pass_fds=(lock.fileno(),))
         after = inspect_run(run, pin)
