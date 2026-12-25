@@ -31,3 +31,9 @@ body:
     attributes:
       label: Install command used
       placeholder: npx --yes skills add oleg-koval/factory -a claude-code -a codex -y
+  - type: textarea
+    id: acceptance_criteria
+    attributes:
+      label: Acceptance criteria
+      description: Optional when reporting. Needed before someone outside the project opens a PR for this issue.
+      placeholder: "- [ ] ..."

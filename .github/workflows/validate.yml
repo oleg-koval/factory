@@ -26,6 +26,8 @@ jobs:
           sudo apt-get install --yes --no-install-recommends zsh
       - name: Run structural and behavioral gates
         run: zsh tests/check.sh
+      - name: Test contributor governance rules
+        run: node --test tests/contributor-governance.test.mjs
 
   site:
     runs-on: ubuntu-latest
