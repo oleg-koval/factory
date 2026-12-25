@@ -32,6 +32,13 @@ def inspect_run(run, pin):
     phase = state['phase']
     nxt = state.get('next') or phase
     milestones = state['milestones']
+    for milestone in milestones:
+        if milestone['status'] != 'done':
+            continue
+        sha = milestone.get('sha') or ''
+        if (not re.fullmatch('[a-f0-9]{7,40}', sha) or
+                subprocess.run(['git', 'merge-base', '--is-ancestor', sha, 'HEAD'], timeout=10).returncode):
+            raise ValueError('Milestone commit missing from this branch')
     questions = [q for q in state.get('open_questions', []) if not str(q['answer'] or '').strip()]
     if any(type(q['blocking']) is not bool or not isinstance(q['text'], str) for q in questions):
         raise ValueError('Malformed question')

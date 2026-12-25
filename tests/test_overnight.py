@@ -47,6 +47,11 @@ class OvernightTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.check_run(True)
 
+    def test_rejects_missing_commit(self):
+        self.state['milestones'] = [dict(status='done', sha='0'*40)]
+        with self.assertRaisesRegex(ValueError, 'Milestone commit'):
+            self.check_run(True)
+
     def test_stops(self):
         self.state['budget']['sessions_used'] = 2
         self.assertEqual(self.check_run(True)['status'], 'blocked')
