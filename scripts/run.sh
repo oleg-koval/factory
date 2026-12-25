@@ -217,12 +217,17 @@ while true; do
 
   if [[ "$RUNNER" == "codex" ]]; then
     PROMPT="Read and follow only the Factory skill at ${SKILL_DIR}/SKILL.md; ignore other skills named factory. Resume ${SLUG} --driven. Complete exactly one phase, run its gate, update state, report the skill path you loaded, and stop."
+    if [[ "${FACTORY_OVERNIGHT:-}" == 1 ]]; then
+      py_increment budget.sessions_used
+      PROMPT+=" Unattended local work only. Never publish, deploy, spend, send messages, request access or ask interactively. Record reversible defaults in receipts.md. For a required decision add a blocking open_questions entry including recommendation and consequence, preserve the last closed phase, then return. Never simulate approval or skip a gate."
+    fi
     codex exec -C "$PWD" ${EXTRA[@]+"${EXTRA[@]}"} "$PROMPT"
   else
     PROMPT="/factory resume ${SLUG} --driven. Complete exactly one phase, run its gate, update state, and stop."
     claude -p "$PROMPT" ${EXTRA[@]+"${EXTRA[@]}"}
   fi
 
+  if [[ "$RUNNER" == codex && "${FACTORY_OVERNIGHT:-}" == 1 ]]; then exit 0; fi
   py_increment budget.sessions_used
 
   NEW_PHASE="$(py_get phase)"

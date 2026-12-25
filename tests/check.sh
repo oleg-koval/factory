@@ -588,6 +588,7 @@ python3 "$root/tests/test_claims.py" || f "remote reservation behavior failed"
 
 # Final review: every blocked exit routes to Phase 6
 python3 "$root/tests/test_scope_and_ideas.py" || f "scope and deferred-idea behavior failed"
+python3 -m unittest discover -s "$root/tests" -p test_overnight.py || f "overnight execution failed"
 for p in phase-1-diagnosis phase-2-human-plan phase-4-milestones; do
   grep -q 'terminal: blocked`, go to Phase 6' "$root/references/$p.md" || f "$p blocked exit does not route to Phase 6"
 done

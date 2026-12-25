@@ -149,3 +149,23 @@ user-wide skill was selected instead of the project-local copy. `factory.olegkov
 Independent adoption, performance outcomes, and a complete cross-provider run are not claimed.
 
 Built by [Oleg Koval](https://olegkoval.com/).
+
+### Overnight steps (opt in)
+
+After attended intake and plan approval through phase 3, run from the isolated
+linked worktree. Keep the approved scope digest outside the agent workspace.
+
+```sh
+slug=demo
+pin=$(shasum -a 256 ".factory/$slug/scope-lock.json" | cut -d' ' -f1)
+python3 /absolute/factory/scripts/overnight.py "$slug" "$pin"
+# Add --step for one local Codex session.
+```
+
+The last JSON line is the receipt. Only ready permits another step. A review
+means phase 5 passed and still requires attended phase 6. Reconcile blocked
+runs before retrying. Use Fleet's goal scheduler for timeouts and stall limits.
+Use a trusted dedicated worker without publishing credentials or external
+tools. Workspace-write can restrict Git metadata writes, so validate local
+commit support on the target sandbox before relying on overnight milestones.
+Never loosen isolation to force progress. Do not edit the run concurrently.
