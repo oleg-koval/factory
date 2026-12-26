@@ -17,6 +17,8 @@ from reportlab.pdfgen.canvas import Canvas
 from reportlab.platypus import Paragraph, Table, TableStyle
 
 
+STATES = ("ready-for-commit", "pending-delivery", "delivered",
+          "delivered-with-gaps", "blocked", "intentionally-unchanged")
 PAGE_W, PAGE_H = A4
 MARGIN = 16 * mm
 
@@ -186,7 +188,7 @@ def page_one(c: Canvas) -> None:
     """Draw the introductory run map and operating rules on the canvas."""
     page_header(c, 1, "Read this first")
     y = PAGE_H - 31 * mm
-    section_label(c, "One ticket in / one verified draft PR out", MARGIN, y)
+    section_label(c, "One ticket / six possible outcomes", MARGIN, y)
     y -= 15 * mm
     c.setFillColor(INK)
     c.setFont("Helvetica-Bold", 28)
@@ -393,20 +395,14 @@ def page_three(c: Canvas) -> None:
     draw_diamond(c, cx, 306, 88, 40, "gate 5 / scan + matrix rows")
 
     arrow(c, cx, 286, cx, 260, "pass")
-    draw_box(c, x0, 216, w, 42, "6  Stop and report", "tokens + sessions + draft PR URL", fill=PINK_LIGHT, stroke=PINK)
+    draw_box(c, x0, 216, w, 42, "6  Stop and report", "proof + PR evidence if pushed", fill=PINK_LIGHT, stroke=PINK)
     arrow(c, cx, 216, cx, 188)
     draw_diamond(c, cx, 167, 84, 42, "terminal state")
 
-    outcomes = [
-        (94, "delivered", GREEN_LIGHT, GREEN),
-        (246, "delivered-with-gaps", PURPLE_LIGHT, PURPLE),
-        (407, "intentionally-unchanged", PURPLE_LIGHT, PURPLE),
-    ]
-    for x, label, fill, stroke in outcomes:
-        draw_pill(c, x, 103, label, fill=fill, stroke=stroke)
-        arrow(c, cx, 146, x, 114)
-    draw_pill(c, cx, 60, "blocked / report names what and who", fill=PINK_LIGHT, stroke=PINK)
-    arrow(c, cx, 146, cx, 69)
+    arrow(c, cx, 146, cx, 132)
+    for index, label in enumerate(STATES):
+        x = MARGIN + (index % 3 + 0.5) * (PAGE_W - 2 * MARGIN) / 3
+        draw_pill(c, x, 111 - 34 * (index // 3), label, fill=PURPLE_LIGHT, stroke=PURPLE)
 
 
 def make_paragraph(text: str, *, bold: bool = False, mono: bool = False, size: float = 7.5):
@@ -440,7 +436,7 @@ def page_four(c: Canvas) -> None:
         ["3 agent plan", "opus", "gate decision", "SAME-SCOPE and plan lock"],
         ["4 milestones", "opus + leaves", "per-milestone verdict", "commit SHA and checkpoint receipt"],
         ["5 proof", "opus + leaves", "Phase 5 verdict", "scan + AC matrix + reviewer PASS"],
-        ["6 stop", "you", "final report + PR URL", "terminal state set, gate quoted"],
+        ["6 stop", "you", "report + PR if pushed", "terminal state set, gate quoted"],
     ]
     role_data = [[make_paragraph(cell, bold=row_index == 0, mono=column_index < 2, size=7.1) for column_index, cell in enumerate(row)] for row_index, row in enumerate(role_rows)]
     role_table = Table(role_data, colWidths=[30 * mm, 28 * mm, 44 * mm, 75 * mm], repeatRows=1)
@@ -466,8 +462,8 @@ def page_four(c: Canvas) -> None:
         ["Signal", "run.sh does"],
         ["Next phase is 2, 2b, or 6", "Prints NEEDS-YOU, exit 0. Run /factory resume &lt;slug&gt;, then rerun."],
         ["Gate on the closed phase says BLOCKED", "Prints reasons, exit 1. Nothing starts on an unpassed predecessor."],
-        ["state.terminal set", "Exit 0. The run is over."],
-        ["sessions_used hits sessions_max", "Exit 0 with the cap named."],
+        ["state.terminal set", "Recheck delivery claims against the live PR. Stop on mismatch."],
+        ["Runner hits its session limit", "Exit 0 with the cap named."],
         ["Two sessions change neither phase nor milestone", "Reruns the gate for the reasons, exit 1."],
         ["leaves_used > leaves_max", "Gate blocks. Only blocked may still close."],
     ]
@@ -558,10 +554,9 @@ def build_onepage(output: Path) -> None:
                  MARGIN, 196, PAGE_W - 2 * MARGIN, size=9.4, leading=13)
 
     section_label(c, "Terminal states", MARGIN, 140)
-    states = ["delivered", "delivered-with-gaps", "blocked", "intentionally-unchanged"]
-    for index, label in enumerate(states):
-        x = MARGIN + index * ((PAGE_W - 2 * MARGIN) / 4) + (PAGE_W - 2 * MARGIN) / 8
-        draw_pill(c, x, 113, label, fill=PURPLE_LIGHT, stroke=PURPLE)
+    for index, label in enumerate(STATES):
+        x = MARGIN + (index % 3 + 0.5) * (PAGE_W - 2 * MARGIN) / 3
+        draw_pill(c, x, 113 - 32 * (index // 3), label, fill=PURPLE_LIGHT, stroke=PURPLE)
     c.setStrokeColor(RULE)
     c.line(MARGIN, 49, PAGE_W - MARGIN, 49)
     draw_wrapped(c, "One phase per fresh session. Compact state and run artifacts preserve the decisions.",

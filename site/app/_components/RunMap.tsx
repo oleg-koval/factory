@@ -1,3 +1,4 @@
+import { terminalStates } from "./terminalStates";
 import { RunSequence } from "./RunSequence";
 
 const macroStages = [
@@ -117,9 +118,9 @@ const phases = [
     title: "Stop",
     stage: "Prove",
     runsAs: "You",
-    speaks: "Final report + PR URL",
+    speaks: "Report and delivery evidence",
     closesWhen: "Terminal state is set and the gate output is quoted",
-    body: "Report tokens, sessions, receipts, and the draft PR. The record permits delivered, delivered-with-gaps, blocked, or intentionally-unchanged.",
+    body: "Record the local result. For a delivery claim, Factory reads the pull request and required checks from GitHub and matches them to the pushed commit.",
     gate: "Terminal gate",
   },
 ] as const;
@@ -129,17 +130,10 @@ const stopSignals = [
   ["Preview awaits publication", "Print NEEDS-YOU; an unattended run cannot publish."],
   ["Next phase is 2, 2b, or 6", "Print NEEDS-YOU and exit 0. Run /factory resume <slug>, then rerun."],
   ["The closed phase gate says BLOCKED", "Print the reasons and exit 1. Nothing starts on an unpassed predecessor."],
-  ["state.terminal is set", "Exit 0. The run is over."],
-  ["sessions_used reaches sessions_max", "Exit 0 and name the cap."],
+  ["state.terminal is set", "Recheck live PR evidence for delivery states. A mismatch stops the runner."],
+  ["The runner reaches its session limit", "Exit 0 and name the cap."],
   ["Two sessions change neither phase nor milestone", "Rerun the gate for the reasons, then exit 1."],
   ["leaves_used exceeds leaves_max", "Block at the gate. Only a blocked terminal may still close."],
-] as const;
-
-const terminalStates = [
-  ["delivered", "Every acceptance criterion is proven."],
-  ["delivered-with-gaps", "Named gaps were explicitly accepted by you."],
-  ["blocked", "A fact, decision, gate, or budget prevents correct delivery."],
-  ["intentionally-unchanged", "Evidence shows that changing code is not the right treatment."],
 ] as const;
 
 export function RunDownloads({ showExplore = true }: { showExplore?: boolean }) {
@@ -165,10 +159,10 @@ export function RunMapOverview() {
     <section className="run-map-section" aria-labelledby="run-map-heading">
       <div className="section-heading">
         <p className="eyebrow">The actual run / nine gated phases</p>
-        <h2 id="run-map-heading">One ticket in. One verified draft PR out.</h2>
+        <h2 id="run-map-heading">What can the agent prove?</h2>
         <p>
-          Factory advances one phase per fresh session. The gate closes the phase;
-          the record—not the chat—decides what may happen next.
+          Codex can work overnight on an approved local plan. In the morning, inspect the work, answer open questions and decide whether to publish.{" "}
+          <a className="text-link" href="/how-it-works/#overnight">See the handoff ↗</a>
         </p>
       </div>
       <RunSequence />
@@ -202,8 +196,8 @@ export function CompleteRunMap() {
             <h2 id="run-contract-heading">Fresh context. Persistent evidence.</h2>
           </div>
           <p>
-            <code>scripts/run.sh &lt;slug&gt;</code> runs exactly one phase, gates the phase
-            that just closed, and stops whenever the next decision belongs to you.
+            <code>scripts/run.sh &lt;slug&gt;</code> starts a fresh session for each phase.
+            To inspect progress without changing the run, use <code>scripts/status.py &lt;slug&gt; --json</code>.
           </p>
         </div>
         <div className="run-invariants run-invariants-dark">
@@ -278,6 +272,28 @@ export function CompleteRunMap() {
 
       <section className="run-stop-section" aria-labelledby="stop-loop-heading">
         <div className="section-heading compact-heading">
+          <p className="eyebrow" id="overnight">Overnight work / Codex</p>
+          <h2>What can run while you sleep?</h2>
+          <p>After you approve the plan, Codex can work through local milestones. You handle previews, publication and the final delivery decision.</p>
+        </div>
+        <div className="overnight-steps">
+          <article>
+            <h3>01 / Before bed</h3>
+            <p>Use a dedicated clone and a linked worktree. Finish phase 3 and save the approved plan’s digest outside the worktree. Plans that require a preview stay with you.</p>
+            <a href="https://github.com/oleg-koval/factory#overnight-steps-opt-in">Prepare the worktree ↗</a>
+          </article>
+          <article>
+            <h3>02 / One step at a time</h3>
+            <p>Inspect with <code>overnight.py</code>. Only <code>ready</code> permits a <code>--step</code> session. A scheduler can repeat that check. An interrupted attempt needs reconciliation before another launch.</p>
+            <a href="https://github.com/oleg-koval/factory/blob/main/scripts/overnight.py">Inspect the runner ↗</a>
+          </article>
+          <article>
+            <h3>03 / Morning review</h3>
+            <p>Read the questions, milestone commits and proof receipts. A <code>review</code> result means phase 5 passed. In phase 6, decide what can be published and verify the outcome.</p>
+            <a href="https://github.com/oleg-koval/factory/blob/main/references/delivery.md">Check delivery evidence ↗</a>
+          </article>
+        </div>
+        <div className="section-heading compact-heading">
           <p className="eyebrow">Bounded autonomy</p>
           <h2 id="stop-loop-heading">What stops the loop.</h2>
         </div>
@@ -296,7 +312,7 @@ export function CompleteRunMap() {
       <section className="run-terminal-section" aria-labelledby="run-terminal-heading">
         <div>
           <p className="eyebrow">Terminal gate</p>
-          <h2 id="run-terminal-heading">The record permits one ending.</h2>
+          <h2 id="run-terminal-heading">Six outcomes, each with its own evidence.</h2>
         </div>
         <div className="run-terminal-grid">
           {terminalStates.map(([state, meaning]) => (

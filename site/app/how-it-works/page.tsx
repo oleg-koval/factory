@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Factory run map — A verified AI coding agent workflow",
     description:
-      "One ticket in, one verified draft PR out. See every phase, actor, gate, human decision, and terminal state.",
+      "See how Factory runs approved local work overnight, stops for decisions and verifies the exact pull request commit.",
     url: "/how-it-works/",
     type: "article",
     images: [{ url: "/og-factory.png", width: 1200, height: 630 }],
@@ -21,7 +21,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Factory run map — A verified AI coding agent workflow",
     description:
-      "One ticket in, one verified draft PR out. See every phase, actor, gate, human decision, and terminal state.",
+      "See how Factory runs approved local work overnight, stops for decisions and verifies the exact pull request commit.",
     images: ["/og-factory.png"],
   },
 };
@@ -34,7 +34,7 @@ export default function HowItWorksPage() {
         "@type": "TechArticle",
         headline: "Factory run map — A verified AI coding agent workflow",
         description: metadata.description,
-        dateModified: "2026-10-12",
+        dateModified: "2026-12-26",
         author: {
           "@type": "Person",
           name: "Oleg Koval",
@@ -51,15 +51,13 @@ export default function HowItWorksPage() {
       <main className="inner-page run-map-page">
         <header className="page-hero run-map-hero">
           <p className="eyebrow">Factory run map / public operating contract</p>
-          <h1>The complete run—from ticket to verified draft PR.</h1>
+          <h1>From ticket to delivery decision.</h1>
           <p className="page-deck">
-            Factory is not a swarm that runs until it feels finished. It is a bounded delivery
-            system: one phase per fresh session, one executable gate after every phase, and a
-            deliberate stop whenever the next decision belongs to you.
+            Follow one ticket through nine phases. See what Codex can do overnight, when you need to step in and how Factory verifies a pull request before calling it delivered.
           </p>
           <div className="run-hero-command">
-            <span>Run one phase</span>
-            <code>scripts/run.sh &lt;slug&gt;</code>
+            <span>Run one session</span>
+            <code>scripts/run.sh &lt;slug&gt; --max 1</code>
           </div>
         </header>
 

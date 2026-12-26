@@ -107,7 +107,7 @@ export function RunSequence() {
               <strong className={`run-sequence-stamp is-${ending}`}>
                 {ending === "intentionally-unchanged" ? "UNCHANGED" : ending.toUpperCase()}
               </strong>
-              <span>{ending === "blocked" ? "Questions remain. The run cannot advance." : ending === "intentionally-unchanged" ? "The diagnosis shows no code change is needed." : "Every criterion has evidence and the terminal gate passes."}</span>
+              <span>{ending === "blocked" ? "Questions remain. The run cannot advance." : ending === "intentionally-unchanged" ? "The diagnosis shows no code change is needed." : "All criteria proven, all questions answered. Required checks passed on the merged PR’s exact commit."}</span>
             </p>
           ) : (
             <p><strong>{active?.receipt ?? "Ticket awaiting intake"}</strong><span>{active?.detail ?? "Start the sequence to see the gates."}</span></p>
