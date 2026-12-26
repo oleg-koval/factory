@@ -117,26 +117,6 @@ print(value if value is not None else '')
 PY
 }
 
-py_increment() {
-  python3 - "$STATE_FILE" "$1" <<'PY'
-import json, sys
-path, dotted_key = sys.argv[1:3]
-with open(path) as handle:
-    state = json.load(handle)
-keys = dotted_key.split('.')
-target = state
-for key in keys[:-1]:
-    target = target[key]
-value = target.get(keys[-1], 0)
-if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-    raise SystemExit(f"{dotted_key} must be a non-negative integer")
-target[keys[-1]] = value + 1
-with open(path, 'w') as handle:
-    json.dump(state, handle, indent=2)
-    handle.write('\n')
-PY
-}
-
 if [[ -z "$MAX" ]]; then
   MAX="$(py_get budget.sessions_max)"
   [[ -z "$MAX" ]] && MAX=16
@@ -217,13 +197,18 @@ while true; do
 
   if [[ "$RUNNER" == "codex" ]]; then
     PROMPT="Read and follow only the Factory skill at ${SKILL_DIR}/SKILL.md; ignore other skills named factory. Resume ${SLUG} --driven. Complete exactly one phase, run its gate, update state, report the skill path you loaded, and stop."
+    if [[ "${FACTORY_OVERNIGHT:-}" == 1 ]]; then
+      python3 "$SKILL_DIR/scripts/charge.py" "$STATE_FILE" sessions
+      PROMPT+=" Unattended local work only. Execute the next phase $PHASE. Before EACH leaf spawn, including retries, run python3 '$SKILL_DIR/scripts/charge.py' '$STATE_FILE' leaves. Only spawn on success. On refusal stop and report budget exhaustion. Reload state after every charge and never increment twice. Never publish, deploy, spend, send messages, request access or ask interactively. Record reversible defaults in receipts.md. For a required decision add a blocking open_questions entry including recommendation and consequence, preserve the last closed phase, then return. Never simulate approval or skip a gate."
+    fi
     codex exec -C "$PWD" ${EXTRA[@]+"${EXTRA[@]}"} "$PROMPT"
   else
     PROMPT="/factory resume ${SLUG} --driven. Complete exactly one phase, run its gate, update state, and stop."
     claude -p "$PROMPT" ${EXTRA[@]+"${EXTRA[@]}"}
   fi
 
-  py_increment budget.sessions_used
+  if [[ "$RUNNER" == codex && "${FACTORY_OVERNIGHT:-}" == 1 ]]; then exit 0; fi
+  python3 "$SKILL_DIR/scripts/charge.py" "$STATE_FILE" sessions
 
   NEW_PHASE="$(py_get phase)"
   NEW_MILESTONE="$(py_get milestone)"
