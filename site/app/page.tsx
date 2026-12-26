@@ -83,8 +83,8 @@ export default function Home() {
       <main>
         <section className="hero" id="top">
           <div className="hero-studio-meta">
-            <p className="eyebrow">Open-source agent skill for Claude Code + Codex</p>
-            <span>Factory / example bug fix</span>
+            <p className="eyebrow">Open-source agent skill</p>
+            <span>MIT license</span>
           </div>
           <div className="hero-studio-layout">
             <div className="hero-message">
@@ -94,7 +94,7 @@ export default function Home() {
                 <span>and Codex.</span>
               </h1>
               <div className="hero-lower">
-                <p className="hero-copy">Factory is an open-source skill for Claude Code and Codex. Your agent reproduces the bug, tests the fix, then temporarily removes the patch to make sure the test catches the original failure.</p>
+                <p className="hero-copy">Factory checks whether your regression test catches the bug. Your agent runs it on the original code, applies the fix, then takes the patch back out to see if the test fails again.</p>
                 <div className="hero-actions">
                   <a className="button button-primary" href="#run-flow">Run the flow <span aria-hidden="true">↓</span></a>
                   <a className="text-link" href="/install/">Install Factory <span aria-hidden="true">↗</span></a>
