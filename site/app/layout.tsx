@@ -18,9 +18,9 @@ const plexMono = IBM_Plex_Mono({
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://factory.olegkoval.com"),
-  title: "Factory: AI Coding Agent Verification | Oleg Koval",
+  title: "Factory | Verify code changes in Claude Code and Codex",
   description:
-    "Open-source MIT delivery skill for Claude Code and Codex. It checks criteria, tests, reviews, and receipts before an AI coding agent can claim “delivered.”",
+    "Factory is an open-source skill for Claude Code and Codex. Check bug fixes against failing tests, review the diff and verify CI on the commit you pushed.",
   applicationName: "Factory",
   authors: [{ name: "Oleg Koval", url: "https://factory.olegkoval.com/oleg-koval/" }],
   creator: "Oleg Koval",

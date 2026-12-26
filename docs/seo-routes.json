@@ -5,73 +5,73 @@
   "routes": [
     {
       "path": "/",
-      "title": "Factory: AI Coding Agent Verification | Oleg Koval",
-      "description": "Open-source MIT delivery skill for Claude Code and Codex. It checks criteria, tests, reviews, and receipts before an AI coding agent can claim “delivered.”",
-      "intent": "AI coding agent verification",
+      "title": "Factory | Verify code changes in Claude Code and Codex",
+      "description": "Factory is an open-source skill for Claude Code and Codex. Check bug fixes against failing tests, review the diff and verify CI on the commit you pushed.",
+      "intent": "verify code changes made by Claude Code or Codex",
       "schemas": ["WebSite", "SoftwareSourceCode"],
       "evidence": ["docs/site-copy.md", "docs/product-brief.md", "proof/manifest.json"]
     },
     {
       "path": "/proof/",
-      "title": "Factory Proof — Watch a false delivery claim fail",
-      "description": "Run Factory's public fixtures and inspect the exact state, acceptance criteria, receipts, and gate output behind every verified delivery claim.",
-      "intent": "proof for AI coding agent delivery claims",
+      "title": "Factory delivery checks | Three runnable test cases",
+      "description": "Run the Factory delivery check locally. Compare a passing run, five unanswered questions and a bug that let a blocked run pass.",
+      "intent": "run Factory delivery checks locally",
       "schemas": ["CollectionPage", "ItemList"],
       "evidence": ["proof/manifest.json", "proof/terminal-gate/README.md", "proof/case-studies/terminal-state-mismatch/README.md"]
     },
     {
       "path": "/how-it-works/",
-      "title": "Factory run map — A verified AI coding agent workflow",
-      "description": "Explore Factory's complete human-in-the-loop workflow: nine gated phases, fresh sessions, bounded agent loops, proof receipts, and an honest terminal state.",
-      "intent": "verified AI software delivery workflow",
+      "title": "How Factory runs a coding task from ticket to pull request",
+      "description": "Follow a Factory run from a bug report to a pull request. See how to run one approved step in Codex overnight and check what still needs your decision.",
+      "intent": "run a coding task overnight with Codex",
       "schemas": ["TechArticle"],
       "evidence": ["docs/how-it-works.md", "SKILL.md", "references/phase-0-intake.md", "references/phase-5-proof.md", "references/phase-6-stop.md"]
     },
     {
       "path": "/install/",
-      "title": "Install Factory for Claude Code and Codex",
-      "description": "Install one provider-neutral Factory skill for Claude Code or Codex, then run the same delivery contract with each host's native invocation.",
-      "intent": "install Factory skill for Claude Code or Codex",
+      "title": "Install the Factory skill for Claude Code and Codex",
+      "description": "Install Factory in your repository, try a read-only review and check which skill Codex loads if you have another copy installed.",
+      "intent": "install the project-local Factory skill",
       "schemas": ["WebPage", "SoftwareSourceCode"],
       "evidence": ["README.md", "docs/install-verification.md", "skills.sh.json"]
     },
     {
       "path": "/changelog/",
-      "title": "Factory changelog — Every rule begins with a failure",
-      "description": "Read the failure behind each Factory rule, the regression that proves the fix, and the evidence boundary for every release.",
-      "intent": "Factory agent skill changelog",
+      "title": "Factory changelog | Releases and changes on main",
+      "description": "Compare Factory releases with changes on main, including overnight runs in Codex, pull request checks and fixes to the delivery gate.",
+      "intent": "Factory release notes and unreleased changes",
       "schemas": ["CollectionPage"],
       "evidence": ["CHANGELOG.md", "proof/case-studies/terminal-state-mismatch/README.md"]
     },
     {
       "path": "/oleg-koval/",
-      "title": "Oleg Koval — Reliable agent-driven software delivery",
-      "description": "Oleg Koval builds verifiable agent-driven delivery systems that turn AI-generated code into evidence another engineer can inspect.",
-      "intent": "Oleg Koval agent-driven software delivery",
+      "title": "Oleg Koval | Engineer and creator of Factory",
+      "description": "Oleg Koval explains why he built Factory for Claude Code and Codex and shares the tests, pull requests and failures behind it.",
+      "intent": "Oleg Koval creator of Factory",
       "schemas": ["ProfilePage", "Person"],
       "evidence": ["docs/author-profile.md", "docs/site-copy.md", "docs/product-brief.md", "docs/podcast-brief.md"]
     },
     {
       "path": "/essays/right-to-say-not-delivered/",
-      "title": "Your software factory needs the right to say not delivered",
-      "description": "Why AI software factories need explicit refusal states, executable completion gates, and agents that can say exactly why work is not delivered.",
-      "intent": "software factory delivery gates",
+      "title": "When should an AI coding agent say “not delivered”?",
+      "description": "A coding agent reported success with five questions unanswered. Oleg Koval explains which checks now stop Factory from making the same mistake.",
+      "intent": "when to reject an AI coding agent completion claim",
       "schemas": ["TechArticle"],
       "evidence": ["docs/essay-right-to-say-not-delivered.md", "docs/product-brief.md", "docs/podcast-brief.md", "proof/manifest.json"]
     },
     {
       "path": "/case-studies/terminal-state-mismatch/",
-      "title": "Factory case study — When a blocked run passed delivery",
-      "description": "A real Factory gate defect: a blocked run passed a delivered check. Inspect the baseline output, failing regression, fix, and exact refusal receipt.",
-      "intent": "AI coding agent delivery gate failure case study",
+      "title": "How a blocked run passed the Factory delivery check",
+      "description": "Factory accepted a request to mark a blocked run as delivered. Reproduce the bug and compare the exit codes before and after the fix.",
+      "intent": "debug a false pass in the Factory delivery check",
       "schemas": ["TechArticle"],
       "evidence": ["proof/case-studies/terminal-state-mismatch/README.md", "proof/case-studies/terminal-state-mismatch/before.txt", "proof/case-studies/terminal-state-mismatch/after.txt", "proof/case-studies/terminal-state-mismatch/regression-test.patch"]
     },
     {
       "path": "/case-studies/development-hydration-warning/",
-      "title": "Factory run case study — Fixing a hydration warning",
-      "description": "A full Factory run reproduced a development hydration warning, fixed it, and proved the page clean at desktop and mobile widths in development and production.",
-      "intent": "full AI coding agent delivery workflow case study",
+      "title": "Fixing a React hydration warning seen only in development",
+      "description": "A React hydration warning appeared on desktop and mobile in development. See the regression test and the fix that kept Analytics and JSON-LD intact.",
+      "intent": "React hydration warning in development only",
       "schemas": ["TechArticle"],
       "evidence": ["proof/case-studies/hydration-warning/README.md", "site/tests/hydration.baseline.browser.test.mjs", "site/tests/hydration.browser.test.mjs", ".github/workflows/validate.yml", "docs/launch-proof.md"]
     }

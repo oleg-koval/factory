@@ -6,28 +6,28 @@ const macroStages = [
     number: "01",
     title: "Understand",
     phases: "0 Intake / 0b Isolate / 1 Diagnose",
-    body: "Turn a ticket into evidence, establish a clean baseline, and find the cause before proposing treatment.",
+    body: "Reproduce the reported bug in a clean worktree and find its cause.",
     tone: "understand",
   },
   {
     number: "02",
     title: "Decide",
     phases: "2 Human plan / 2b Grill",
-    body: "You approve the scope and close the question frontier. Unanswered blockers stop the run.",
+    body: "You decide what the fix should cover and answer questions that affect the plan.",
     tone: "decide",
   },
   {
     number: "03",
     title: "Build",
     phases: "3 Agent plan / 4 Milestones",
-    body: "Lock approved scope, build reviewed milestones, and verify release checkpoints. Defer optional ideas.",
+    body: "The agent tests each step of the approved plan and saves new ideas for later.",
     tone: "build",
   },
   {
     number: "04",
     title: "Prove",
     phases: "5 Proof / 6 Stop",
-    body: "Review the whole change, map every criterion to proof, then let the terminal gate name the outcome.",
+    body: "Review the full diff and check each requirement against the test results.",
     tone: "prove",
   },
 ] as const;
@@ -158,8 +158,8 @@ export function RunMapOverview() {
   return (
     <section className="run-map-section" aria-labelledby="run-map-heading">
       <div className="section-heading">
-        <p className="eyebrow">The actual run / nine gated phases</p>
-        <h2 id="run-map-heading">What can the agent prove?</h2>
+        <p className="eyebrow">Factory workflow</p>
+        <h2 id="run-map-heading">What can Codex do overnight?</h2>
         <p>
           Codex can work overnight on an approved local plan. In the morning, inspect the work, answer open questions and decide whether to publish.{" "}
           <a className="text-link" href="/how-it-works/#overnight">See the handoff ↗</a>
@@ -193,7 +193,7 @@ export function CompleteRunMap() {
         <div className="run-contract-heading">
           <div>
             <p className="eyebrow">Execution contract</p>
-            <h2 id="run-contract-heading">Fresh context. Persistent evidence.</h2>
+            <h2 id="run-contract-heading">How to run one session and check progress</h2>
           </div>
           <p>
             <code>scripts/run.sh &lt;slug&gt;</code> starts a fresh session for each phase.
@@ -217,7 +217,7 @@ export function CompleteRunMap() {
       <section className="complete-run" aria-labelledby="complete-run-heading">
         <div className="section-heading compact-heading">
           <p className="eyebrow">Phase map / 0 → 6</p>
-          <h2 id="complete-run-heading">The complete run, without the tiny boxes.</h2>
+          <h2 id="complete-run-heading">The nine phases of a Factory run</h2>
         </div>
         <div className="run-stage-stack">
           {macroStages.map((stage) => {
@@ -255,16 +255,15 @@ export function CompleteRunMap() {
 
       <section className="run-decisions" aria-labelledby="run-decisions-heading">
         <div className="section-heading">
-          <p className="eyebrow">Human boundary</p>
-          <h2 id="run-decisions-heading">Factory knows when not to continue.</h2>
+          <p className="eyebrow">Approvals</p>
+          <h2 id="run-decisions-heading">When does Factory need your input?</h2>
           <p>
-            Isolation consent, scope revisions, preview publication, unanswered product
-            questions, and the final claim remain explicit human boundaries.
+            You decide whether to work in the current checkout, change the plan, publish a preview or accept the result.
           </p>
         </div>
         <div className="decision-grid">
           <article><span>01</span><h3>No worktree?</h3><p>Factory asks before working in place and records whose consent allowed it.</p></article>
-          <article><span>02</span><h3>Open question?</h3><p>The grill returns one decision at a time. Code waits until the blocking frontier is empty.</p></article>
+          <article><span>02</span><h3>Open question?</h3><p>Factory asks one question at a time. Work waits if the answer could change the plan.</p></article>
           <article><span>03</span><h3>Budget exhausted?</h3><p>The loop stops, names the cap, and reports what remains instead of quietly retrying.</p></article>
           <article><span>04</span><h3>New idea?</h3><p>Factory records it for the handoff. The approved milestone continues unless an existing criterion requires a revised plan.</p></article>
         </div>
@@ -295,7 +294,7 @@ export function CompleteRunMap() {
         </div>
         <div className="section-heading compact-heading">
           <p className="eyebrow">Bounded autonomy</p>
-          <h2 id="stop-loop-heading">What stops the loop.</h2>
+          <h2 id="stop-loop-heading">What stops a run?</h2>
         </div>
         <div className="table-wrap run-stop-table" role="region" aria-label="Factory stop signals table" tabIndex={0}>
           <table>
@@ -312,7 +311,7 @@ export function CompleteRunMap() {
       <section className="run-terminal-section" aria-labelledby="run-terminal-heading">
         <div>
           <p className="eyebrow">Terminal gate</p>
-          <h2 id="run-terminal-heading">Six outcomes, each with its own evidence.</h2>
+          <h2 id="run-terminal-heading">How to read the final status</h2>
         </div>
         <div className="run-terminal-grid">
           {terminalStates.map(([state, meaning]) => (
@@ -324,7 +323,7 @@ export function CompleteRunMap() {
       <section className="run-download-section" aria-labelledby="run-download-heading">
         <div>
           <p className="eyebrow">Keep the map</p>
-          <h2 id="run-download-heading">Screen it. Share it. Print it.</h2>
+          <h2 id="run-download-heading">Download the workflow as a PDF</h2>
         </div>
         <div>
           <p>The long edition keeps the whole system on one canvas. The A4 edition splits the flow only at a phase boundary and repeats the reading context.</p>

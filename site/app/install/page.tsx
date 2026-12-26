@@ -4,11 +4,11 @@ import { SiteHeader } from "../_components/SiteHeader";
 import { StructuredData } from "../_components/StructuredData";
 
 export const metadata: Metadata = {
-  title: "Install Factory for Claude Code and Codex",
-  description: "Install one provider-neutral Factory skill for Claude Code or Codex, then run the same delivery contract with each host's native invocation.",
+  title: "Install the Factory skill for Claude Code and Codex",
+  description: "Install Factory in your repository, try a read-only review and check which skill Codex loads if you have another copy installed.",
   alternates: { canonical: "/install/" },
-  openGraph: { title: "Install Factory for Claude Code and Codex", description: "Install the same evidence-gated Factory skill for Claude Code or Codex.", url: "/install/", type: "website", images: [] },
-  twitter: { title: "Install Factory for Claude Code and Codex", description: "Install the same evidence-gated Factory skill for Claude Code or Codex.", images: [] },
+  openGraph: { title: "Install the Factory skill for Claude Code and Codex", description: "Install Factory in your repository, try a read-only review and check which skill Codex loads if you have another copy installed.", url: "/install/", type: "website", images: [] },
+  twitter: { title: "Install the Factory skill for Claude Code and Codex", description: "Install Factory in your repository, try a read-only review and check which skill Codex loads if you have another copy installed.", images: [] },
 };
 
 export default function InstallPage() {
@@ -25,8 +25,8 @@ export default function InstallPage() {
       <main className="inner-page">
         <header className="page-hero page-hero-short">
           <p className="eyebrow">Install Factory</p>
-          <h1>Bring your own agent. Keep the gates.</h1>
-          <p className="page-deck">One provider-neutral skill, using each host’s native invocation and runner. Start with the verified project-local install in the repository you want Factory to work in.</p>
+          <h1>Install Factory for Claude Code and Codex</h1>
+          <p className="page-deck">Run the install command from your project directory. Then try a read-only review to check that your agent loads the right copy of Factory.</p>
         </header>
 
         <aside className="release-banner"><strong>Public source / project-local install verified</strong><p>This command installed the public skill into a disposable repository for both agents. Claude Code used its project-local copy in non-writing <code>consult</code> mode. A plain <code>$factory</code> invocation selected a same-name user-wide skill; explicitly naming the project-local path selected the correct copy. Duplicate-name behavior in the interactive skill picker remains unverified. One complete run on the Factory codebase is documented. <a href="https://factory.olegkoval.com/case-studies/development-hydration-warning/">Inspect the full run ↗</a> · <a href="https://github.com/oleg-koval/factory/blob/main/docs/install-verification.md">Read the install verification record ↗</a></p></aside>
@@ -38,8 +38,8 @@ export default function InstallPage() {
             <p>Run this from the repository where you want to use Factory. It installs the same project-local skill for both hosts.</p>
           </article>
           <article>
-            <div className="install-heading"><span>02</span><h2>Invoke in your agent</h2></div>
-            <p>After installation: <code>/factory consult &lt;request&gt;</code></p>
+            <div className="install-heading"><span>02</span><h2>Try a read-only review</h2></div>
+            <p>In Claude Code: <code>/factory consult &lt;request&gt;</code></p>
             <p>In Codex, use <code>.agents/skills/factory/SKILL.md</code> specifically, then say <code>consult &lt;request&gt;</code>. This avoids a same-name user-wide skill being selected instead. The consult path reads context and proposes a run without modifying files.</p>
             <p><code>$factory consult &lt;request&gt;</code> is a shorter alternative only if Codex has no other skill named <code>factory</code>. Report the skill path loaded when checking the installation.</p>
           </article>
@@ -47,8 +47,8 @@ export default function InstallPage() {
 
         <section className="verification-section">
           <div className="section-heading">
-            <p className="eyebrow">What has actually been verified</p>
-            <h2>The public source resolves for both hosts.</h2>
+            <p className="eyebrow">Installation tests</p>
+            <h2>Which copy of Factory did each agent load?</h2>
             <p>A disposable Git repository installed from the public GitHub source to test package discovery, canonical project-local installation, the Claude Code symlink, structural checks, proof verification, and the Codex skill validator. Global installation is not represented as verified.</p>
           </div>
           <ul className="check-list">
