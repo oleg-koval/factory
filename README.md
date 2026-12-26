@@ -152,6 +152,8 @@ Built by [Oleg Koval](https://olegkoval.com/).
 
 ### Overnight steps (opt in)
 
+To try it safely first, follow the [worked example](docs/overnight-example.md).
+
 Use a dedicated clone outside temporary directories with reflogs enabled. Choose
 the branch factory-night/SLUG/work at isolation. After attended intake and
 plan approval through phase 3, run from the isolated
