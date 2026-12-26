@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { SiteFooter } from "../../_components/SiteFooter";
+import { terminalStates } from "../../_components/terminalStates";
 import { SiteHeader } from "../../_components/SiteHeader";
 import { StructuredData } from "../../_components/StructuredData";
 
@@ -17,7 +18,7 @@ export default function EssayPage() {
         "@context": "https://schema.org", "@type": "TechArticle",
         headline: "Your software factory needs the right to say not delivered",
         description: metadata.description,
-        datePublished: "2026-09-21", dateModified: "2026-09-21",
+        datePublished: "2026-09-21", dateModified: "2026-12-26",
         author: { "@type": "Person", name: "Oleg Koval", url: "https://factory.olegkoval.com/oleg-koval/" },
         mainEntityOfPage: "https://factory.olegkoval.com/essays/right-to-say-not-delivered/",
       }} />
@@ -48,12 +49,11 @@ export default function EssayPage() {
           <div className="article-proof"><span>Runnable receipt</span><pre><code>{`[false-delivery] exit=1\nGATE: BLOCKED\n5 blocking questions unanswered\n2 acceptance criteria invalid`}</code></pre><a href="/proof/">Inspect the complete proof ↗</a></div>
 
           <h2>“Blocked” is a product feature</h2>
-          <p>A reliable agent needs more than success and failure. Factory uses four explicit terminal states:</p>
+          <p>Two changes can pass the same local tests and have very different prospects. One is still on a laptop. The other is waiting for CI. Factory distinguishes six outcomes.</p>
           <ul>
-            <li><code>delivered</code>: every acceptance criterion was proven and the terminal gate passed.</li>
-            <li><code>delivered-with-gaps</code>: named checks could not run and the user explicitly accepted those gaps.</li>
-            <li><code>blocked</code>: a missing fact, unanswered decision, or exhausted bounded loop prevents correct delivery.</li>
-            <li><code>intentionally-unchanged</code>: diagnosis showed that changing code was not the right treatment.</li>
+            {terminalStates.map(([state, meaning]) => (
+              <li key={state}><code>{state}</code> — {meaning}</li>
+            ))}
           </ul>
           <p>These states prevent a common collapse of meaning. “I changed something,” “I could not verify something,” and “nothing should change” are different outcomes. Treating all three as done makes the human reconstruct the truth from a long transcript.</p>
 

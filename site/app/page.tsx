@@ -1,3 +1,4 @@
+import { terminalStates } from "./_components/terminalStates";
 import type { Metadata } from "next";
 import { ProofExplorer } from "./_components/ProofExplorer";
 import { RunMapOverview } from "./_components/RunMap";
@@ -46,13 +47,6 @@ const failures = [
     body: "The old gate could validate delivered against state already recorded as blocked. The committed regression preserves the bypass and proves the current refusal.",
     mark: "blocked ≠ delivered",
   },
-];
-
-const terminalStates = [
-  ["delivered", "Every acceptance criterion is proven and the terminal gate passes."],
-  ["delivered-with-gaps", "Named checks could not run, and the user explicitly accepted those gaps."],
-  ["blocked", "A missing fact, decision, failed criterion, or exhausted loop prevents correct delivery."],
-  ["intentionally-unchanged", "Diagnosis shows that changing code is not the right treatment."],
 ];
 
 export default function Home() {
@@ -233,9 +227,9 @@ export default function Home() {
 
         <section className="terminal-section">
           <div className="section-heading">
-            <p className="eyebrow">Four honest endings</p>
+            <p className="eyebrow">Six possible outcomes</p>
             <h2>“Done” is too vague to ship.</h2>
-            <p>A delivery system becomes trustworthy when it can distinguish success, accepted gaps, a real blocker, and the decision not to change code.</p>
+            <p>Local tests passed. Has the change been pushed? Did CI check the same commit? Factory records the answer at each handoff.</p>
           </div>
           <div className="terminal-grid">
             {terminalStates.map(([state, meaning]) => (

@@ -13,13 +13,13 @@ const routes = [
 ] as const;
 
 const lastModified: Record<(typeof routes)[number], string> = {
-  "": "2026-09-28",
+  "": "2026-12-26",
   "/proof/": "2026-09-28",
-  "/how-it-works/": "2026-09-23",
+  "/how-it-works/": "2026-12-26",
   "/install/": "2026-09-28",
-  "/changelog/": "2026-09-28",
+  "/changelog/": "2026-12-26",
   "/oleg-koval/": "2026-09-27",
-  "/essays/right-to-say-not-delivered/": "2026-09-23",
+  "/essays/right-to-say-not-delivered/": "2026-12-26",
   "/case-studies/terminal-state-mismatch/": "2026-09-26",
   "/case-studies/development-hydration-warning/": "2026-09-26",
 };

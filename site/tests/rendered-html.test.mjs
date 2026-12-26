@@ -14,7 +14,7 @@ let origin;
 const routes = [
   ["/", "Factory: AI Coding Agent Verification | Oleg Koval", "Your agent can write code."],
   ["/proof/", "Factory Proof — Watch a false delivery claim fail", "A delivery claim should survive inspection."],
-  ["/how-it-works/", "Factory run map — A verified AI coding agent workflow", "The complete run—from ticket to verified draft PR."],
+  ["/how-it-works/", "Factory run map — A verified AI coding agent workflow", "From ticket to delivery decision."],
   ["/install/", "Install Factory for Claude Code and Codex", "Bring your own agent. Keep the gates."],
   ["/changelog/", "Factory changelog — Every rule begins with a failure", "Every rule begins with a failure."],
   ["/oleg-koval/", "Oleg Koval — Reliable agent-driven software delivery", "I build systems that have to show their work."],
@@ -189,8 +189,10 @@ test("install and changelog publish structured data matching visible content", a
   assert.match(install, /shorter alternative only if Codex has no other skill named/);
   assert.doesNotMatch(installCommand, /(?:^|\s)-g(?:\s|$)/);
   assert.equal(changelogData["@type"], "CollectionPage");
-  assert.equal(changelogData.mainEntity.itemListElement.length, 4);
-  assert.match(changelog, /Changelog \/ v1\.1\.0/);
+  const titles = Array.from(changelog.matchAll(/<article><span class="change-kind [^"]+">.*?<h2>([^<]+)<\/h2>/gs), match => match[1]);
+  assert.ok(titles.length > 12);
+  assert.deepEqual(changelogData.mainEntity.itemListElement.map(item => item.name), titles);
+  assert.match(changelog, /Changelog \/ Public source/);
   assert.match(changelog, /Milestone release checkpoints/);
   assert.match(changelog, /Nine-route discovery contract/);
   assert.match(changelog, /Install verification boundary/);
@@ -387,5 +389,22 @@ test("GitHub Actions validates the site without deploying it", async () => {
   for (const [name, source] of workflows) {
     assert.doesNotMatch(source, deployCommand,
       `${name} must not deploy Factory from GitHub Actions`);
+  }
+});
+
+test("the public workflow distinguishes local, pending and delivered work", async () => {
+  for (const route of ["/", "/how-it-works/", "/essays/right-to-say-not-delivered/"]) {
+    const html = await (await render(route)).text();
+    for (const state of ["ready-for-commit", "pending-delivery", "delivered", "delivered-with-gaps", "blocked", "intentionally-unchanged"]) {
+      assert.ok(html.includes(`<code>${state}</code>`), `${route} is missing ${state}`);
+    }
+  }
+  const guide = await (await render("/how-it-works/")).text();
+  assert.match(guide, /id="overnight"/);
+  assert.match(guide, /scripts\/status.py/);
+  const changes = await (await render("/changelog/")).text();
+  assert.match(changes, /Unreleased.*October 13, 2026/s);
+  for (const pr of [46, 55, 60, 61, 65, 66, 67, 69, 90, 96]) {
+    assert.ok(changes.includes(`href="https://github.com/oleg-koval/factory/pull/${pr}"`));
   }
 });

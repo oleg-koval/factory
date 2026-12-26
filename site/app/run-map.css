@@ -698,6 +698,30 @@
   line-height: 1.55;
 }
 
+#overnight { scroll-margin-top: 6rem; }
+
+.overnight-steps {
+  margin-bottom: clamp(4rem, 8vw, 8rem);
+  border-bottom: 1px solid var(--ink);
+}
+
+.overnight-steps article {
+  display: grid;
+  grid-template-columns: 1fr 2fr 1fr;
+  gap: 1.5rem;
+  padding: 1.5rem 0;
+  border-top: 1px solid var(--rule);
+}
+
+.overnight-steps h3, .overnight-steps p { margin: 0; line-height: 1.5; }
+.overnight-steps h3 { font-weight: 500; }
+.overnight-steps a { color: var(--focus); text-decoration: underline; text-underline-offset: 0.2em; }
+.overnight-steps code { font-size: 0.9em; }
+
+@media (max-width: 800px) {
+  .overnight-steps article { grid-template-columns: 1fr; gap: 0.75rem; }
+}
+
 .run-stop-section {
   background: var(--surface);
 }
