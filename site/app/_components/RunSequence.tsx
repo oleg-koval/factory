@@ -76,10 +76,10 @@ export function RunSequence() {
     <div className="run-sequence" id="run-flow" role="region" aria-label="Illustrated Factory delivery flow">
       <div className="run-sequence-topline">
         <div>
-          <p className="eyebrow">Run the ticket / interactive specimen</p>
-          <h3>See where the run stops.</h3>
+          <p className="eyebrow">Interactive example</p>
+          <h3>Try approving a plan.</h3>
         </div>
-        <p>Illustrative sequence. No agent or code runs in this browser.</p>
+        <p>This demo simulates a run. It won’t start an agent or change your code.</p>
       </div>
 
       <div className="run-sequence-track" aria-hidden="true">

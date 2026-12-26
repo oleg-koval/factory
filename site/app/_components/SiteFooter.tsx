@@ -7,7 +7,7 @@ export function SiteFooter() {
         <Link className="wordmark" href="/">
           Factory<span aria-hidden="true">.</span>
         </Link>
-        <p>The verification layer for AI software factories.</p>
+        <p>An open-source skill for Claude Code and Codex.</p>
         <a
           href="https://peerpush.com/p/factory-agent-skills"
           target="_blank"

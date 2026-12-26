@@ -12,15 +12,15 @@ let workerServer;
 let origin;
 
 const routes = [
-  ["/", "Factory: AI Coding Agent Verification | Oleg Koval", "Your agent can write code."],
-  ["/proof/", "Factory Proof — Watch a false delivery claim fail", "A delivery claim should survive inspection."],
-  ["/how-it-works/", "Factory run map — A verified AI coding agent workflow", "From ticket to delivery decision."],
-  ["/install/", "Install Factory for Claude Code and Codex", "Bring your own agent. Keep the gates."],
-  ["/changelog/", "Factory changelog — Every rule begins with a failure", "Every rule begins with a failure."],
-  ["/oleg-koval/", "Oleg Koval — Reliable agent-driven software delivery", "I build systems that have to show their work."],
-  ["/essays/right-to-say-not-delivered/", "Your software factory needs the right to say not delivered", "Your software factory needs the right to say “not delivered.”"],
-  ["/case-studies/terminal-state-mismatch/", "Factory case study — When a blocked run passed delivery", "A blocked run passed the delivery gate."],
-  ["/case-studies/development-hydration-warning/", "Factory run case study — Fixing a hydration warning", "The same page warned in development, but not in production."],
+  ["/", "Factory | Verify code changes in Claude Code and Codex", "Verify bug fixes"],
+  ["/proof/", "Factory delivery checks | Three runnable test cases", "Run the Factory delivery check"],
+  ["/how-it-works/", "How Factory runs a coding task from ticket to pull request", "How Factory takes a ticket to a pull request"],
+  ["/install/", "Install the Factory skill for Claude Code and Codex", "Install Factory for Claude Code and Codex"],
+  ["/changelog/", "Factory changelog | Releases and changes on main", "Factory changelog"],
+  ["/oleg-koval/", "Oleg Koval | Engineer and creator of Factory", "I’m Oleg Koval. I built Factory."],
+  ["/essays/right-to-say-not-delivered/", "When should an AI coding agent say “not delivered”?", "Your software factory needs the right to say “not delivered.”"],
+  ["/case-studies/terminal-state-mismatch/", "How a blocked run passed the Factory delivery check", "A blocked run passed the delivery gate."],
+  ["/case-studies/development-hydration-warning/", "Fixing a React hydration warning seen only in development", "A React hydration warning that only appeared in development"],
 ];
 
 async function unusedPort() {
@@ -101,20 +101,21 @@ test("canonical HTML stays indexable and alternate-host noindex policy is explic
   assert.match(proxy, /X-Robots-Tag", "noindex, nofollow"/);
 });
 
-test("homepage title and description match the canonical SEO route contract", async () => {
+test("all public pages have distinct titles and descriptions matching the SEO routes", async () => {
   const routesDocument = JSON.parse(
     await readFile(new URL("../../docs/seo-routes.json", import.meta.url), "utf8"),
   );
-  const homepage = routesDocument.routes.find(({ path }) => path === "/");
-  assert.ok(homepage, "SEO route contract must include the homepage");
-
-  const response = await render("/");
-  const html = await response.text();
-  const title = html.match(/<title>([^<]+)<\/title>/)?.[1];
-  const description = html.match(/<meta name="description" content="([^"]+)"/i)?.[1];
-
-  assert.equal(title, homepage.title);
-  assert.equal(description, homepage.description);
+  const pages = routesDocument.routes;
+  assert.deepEqual(pages.map(({ path }) => path).sort(), routes.map(([path]) => path).sort());
+  for (const field of ["title", "description"]) {
+    assert.equal(new Set(pages.map(page => page[field])).size, pages.length, field);
+  }
+  for (const { path, title, description } of pages) {
+    const html = await render(path).then(response => response.text());
+    assert.equal(html.match(/<title>([^<]+)<\/title>/)?.[1], title, path);
+    assert.equal(html.match(/<meta name="description" content="([^"]+)"/i)?.[1], description, path);
+    assert.equal(html.match(/<h1\b/g)?.length, 1, path);
+  }
 });
 
 for (const [path, title, h1] of routes) {
@@ -124,7 +125,7 @@ for (const [path, title, h1] of routes) {
     assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
     const html = await response.text();
     assert.ok(html.includes(`<title>${title}</title>`), `missing title for ${path}`);
-    assert.ok(html.includes(h1), `missing H1 text for ${path}`);
+    assert.ok(html.match(/<h1[^>]*>(.*?)<\/h1>/s)?.[1].includes(h1), `missing H1 text for ${path}`);
     assert.match(html, /<meta name="description" content="[^"]+"/);
     assert.match(html, /<link rel="canonical" href="https:\/\/factory\.olegkoval\.com\//);
     assert.doesNotMatch(html, /codex-preview|react-loading-skeleton|Starter Project/);
@@ -207,19 +208,19 @@ test("AC-2 case-study initial HTML retains Analytics and TechArticle matching vi
   assert.ok(jsonLd, "TechArticle must be in the initial response");
   const article = JSON.parse(jsonLd[1]);
   assert.equal(article["@type"], "TechArticle");
-  assert.equal(article.headline, "Factory case study — When a blocked run passed delivery");
+  assert.equal(article.headline, "How a blocked run passed the Factory delivery check");
   assert.ok(html.includes(`<title>${article.headline}</title>`));
-  assert.equal(article.description, "A real Factory gate defect: a blocked run passed a delivered check. Inspect the baseline output, failing regression, fix, and exact refusal receipt.");
+  assert.equal(article.description, "Factory accepted a request to mark a blocked run as delivered. Reproduce the bug and compare the exit codes before and after the fix.");
   assert.ok(html.includes(`<meta name="description" content="${article.description}"`));
   assert.equal(article.mainEntityOfPage, "https://factory.olegkoval.com/case-studies/terminal-state-mismatch/");
   assert.ok(html.includes(`<link rel="canonical" href="${article.mainEntityOfPage}"`));
   assert.equal(article.author.name, "Oleg Koval");
   assert.match(html, /<span>By <a href="\/oleg-koval\/">Oleg Koval<\/a><\/span>/);
   assert.match(html, /<h1>A blocked run passed the delivery gate\.<\/h1>/);
-  assert.match(html, /<meta property="og:title" content="Factory case study — When a blocked run passed delivery"/);
-  assert.match(html, /<meta property="og:description" content="A real Factory gate defect:/);
-  assert.match(html, /<meta name="twitter:title" content="Factory case study — When a blocked run passed delivery"/);
-  assert.match(html, /<meta name="twitter:description" content="A real Factory gate defect:/);
+  assert.match(html, /<meta property="og:title" content="How a blocked run passed the Factory delivery check"/);
+  assert.match(html, /<meta property="og:description" content="Factory accepted a request/);
+  assert.match(html, /<meta name="twitter:title" content="How a blocked run passed the Factory delivery check"/);
+  assert.match(html, /<meta name="twitter:description" content="Factory accepted a request/);
   assert.doesNotMatch(html, /<meta (?:property="og:image"|name="twitter:image")/);
   assert.match(html, /GATE: PASS {2}run=mismatched-terminal terminal=delivered matrix=clean/);
   assert.match(html, /state\.terminal &#x27;blocked&#x27; does not match requested terminal &#x27;delivered&#x27;/);
@@ -236,10 +237,10 @@ test("full-run case study exposes evidence, limits, and route-specific metadata"
   assert.ok(jsonLd);
   const article = JSON.parse(jsonLd[1]);
   assert.equal(article["@type"], "TechArticle");
-  assert.equal(article.headline, "Factory run case study — Fixing a hydration warning");
+  assert.equal(article.headline, "Fixing a React hydration warning seen only in development");
   assert.equal(article.mainEntityOfPage, "https://factory.olegkoval.com/case-studies/development-hydration-warning/");
-  assert.match(html, /<meta property="og:title" content="Factory run case study — Fixing a hydration warning"/);
-  assert.match(html, /<meta name="twitter:title" content="Factory run case study — Fixing a hydration warning"/);
+  assert.match(html, /<meta property="og:title" content="Fixing a React hydration warning seen only in development"/);
+  assert.match(html, /<meta name="twitter:title" content="Fixing a React hydration warning seen only in development"/);
   assert.doesNotMatch(html, /<meta (?:property="og:image"|name="twitter:image")/);
   assert.match(html, /AC-1 \/ exact baseline/);
   assert.match(html, /AC-2 \/ fixed site/);
