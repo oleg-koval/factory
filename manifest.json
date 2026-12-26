@@ -1,0 +1,69 @@
+{
+  "before": "487be936b4107fb613be7b24d7d043b14d37120c",
+  "after": "76fb9db1d82070ed511c4b94482a70ab15a542c3",
+  "parts": [
+    {
+      "name": "home",
+      "desktop_before": "home-desktop-before.png",
+      "desktop_after": "home-desktop-after.png",
+      "mobile_before": "home-mobile-before.png",
+      "mobile_after": "home-mobile-after.png"
+    },
+    {
+      "name": "proof",
+      "desktop_before": "proof-desktop-before.png",
+      "desktop_after": "proof-desktop-after.png",
+      "mobile_before": "proof-mobile-before.png",
+      "mobile_after": "proof-mobile-after.png"
+    },
+    {
+      "name": "how-it-works",
+      "desktop_before": "how-it-works-desktop-before.png",
+      "desktop_after": "how-it-works-desktop-after.png",
+      "mobile_before": "how-it-works-mobile-before.png",
+      "mobile_after": "how-it-works-mobile-after.png"
+    },
+    {
+      "name": "install",
+      "desktop_before": "install-desktop-before.png",
+      "desktop_after": "install-desktop-after.png",
+      "mobile_before": "install-mobile-before.png",
+      "mobile_after": "install-mobile-after.png"
+    },
+    {
+      "name": "changelog",
+      "desktop_before": "changelog-desktop-before.png",
+      "desktop_after": "changelog-desktop-after.png",
+      "mobile_before": "changelog-mobile-before.png",
+      "mobile_after": "changelog-mobile-after.png"
+    },
+    {
+      "name": "oleg-koval",
+      "desktop_before": "oleg-koval-desktop-before.png",
+      "desktop_after": "oleg-koval-desktop-after.png",
+      "mobile_before": "oleg-koval-mobile-before.png",
+      "mobile_after": "oleg-koval-mobile-after.png"
+    },
+    {
+      "name": "right-to-say-not-delivered",
+      "desktop_before": "right-to-say-not-delivered-desktop-before.png",
+      "desktop_after": "right-to-say-not-delivered-desktop-after.png",
+      "mobile_before": "right-to-say-not-delivered-mobile-before.png",
+      "mobile_after": "right-to-say-not-delivered-mobile-after.png"
+    },
+    {
+      "name": "terminal-state-mismatch",
+      "desktop_before": "terminal-state-mismatch-desktop-before.png",
+      "desktop_after": "terminal-state-mismatch-desktop-after.png",
+      "mobile_before": "terminal-state-mismatch-mobile-before.png",
+      "mobile_after": "terminal-state-mismatch-mobile-after.png"
+    },
+    {
+      "name": "development-hydration-warning",
+      "desktop_before": "development-hydration-warning-desktop-before.png",
+      "desktop_after": "development-hydration-warning-desktop-after.png",
+      "mobile_before": "development-hydration-warning-mobile-before.png",
+      "mobile_after": "development-hydration-warning-mobile-after.png"
+    }
+  ]
+}
