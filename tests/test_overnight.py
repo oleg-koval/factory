@@ -47,6 +47,21 @@ class OvernightTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.check_run(True)
 
+    def test_rejects_legacy_contract_version(self):
+        self.state['contract_version'] = 1
+        with self.assertRaisesRegex(ValueError, 'Worktree or contract mismatch'):
+            self.check_run()
+
+    def test_rejects_mismatched_worktree(self):
+        self.state['isolation']['worktree'] = str(Path.cwd().parent)
+        with self.assertRaisesRegex(ValueError, 'Worktree or contract mismatch'):
+            self.check_run()
+
+    def test_rejects_mismatched_branch(self):
+        self.state['isolation']['branch'] = 'main'
+        with self.assertRaisesRegex(ValueError, 'Branch changed'):
+            self.check_run()
+
     def test_rejects_missing_commit(self):
         self.state['milestones'] = [dict(status='done', sha='0'*40)]
         with self.assertRaisesRegex(ValueError, 'Milestone commit'):
