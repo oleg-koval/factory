@@ -88,8 +88,8 @@ From Phase 0b, use `state.isolation.worktree` as cwd for every command and leaf 
 - Light run, one milestone: no `plan-equivalence`, no test-first leaf.
 - Loop maxima (declared before first iteration): reproduce 2, plan-equivalence 1, fixer 2/milestone, grill `state.grill.rounds_max` (3), revdiff unbounded.
 - Budget: `state.budget.leaves_max` (40), `state.budget.sessions_max` (16). Gate blocks terminal at either cap; `run.sh` stops there.
-- Per leaf spawn: one `receipts.md` row with token usage when returned, else `-`; increment
-  `state.budget.leaves_used` once.
+- Per leaf spawn: `receipts.md` row (tokens or `-`); increment `state.budget.leaves_used` once.
+  Overnight: reserve first with `scripts/charge.py` instead.
 - Phase 5: max 4 invariant leaves per run, 2 concurrent; past 4, group related invariants.
 - Ask only for a material decision or a real blocker. A reversible recommended option inside the
   plan's boundary is taken, not asked: log `decision | <what> | <why>` in `receipts.md`. Credential

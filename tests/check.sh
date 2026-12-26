@@ -589,6 +589,9 @@ python3 "$root/tests/test_claims.py" || f "remote reservation behavior failed"
 # Final review: every blocked exit routes to Phase 6
 python3 "$root/tests/test_scope_and_ideas.py" || f "scope and deferred-idea behavior failed"
 python3 -m unittest discover -s "$root/tests" -p test_overnight.py || f "overnight execution failed"
+# SKILL.md and the overnight prompt must agree, or a worker double-counts or skips the reservation.
+grep -A1 '^- Per leaf spawn:' "$root/SKILL.md" | grep -qF 'Overnight: reserve first with `scripts/charge.py` instead.' || f "SKILL.md does not reserve overnight leaves through charge.py"
+grep -qE 'Before EACH leaf spawn, including retries, run .*scripts/charge\.py.* leaves\. Only spawn on success' "$root/scripts/run.sh" || f "overnight prompt does not reserve leaves through charge.py"
 for p in phase-1-diagnosis phase-2-human-plan phase-4-milestones; do
   grep -q 'terminal: blocked`, go to Phase 6' "$root/references/$p.md" || f "$p blocked exit does not route to Phase 6"
 done
