@@ -172,3 +172,17 @@ tools. Workspace-write also receives the linked Git directory, object store and 
 per-goal ref and reflog directories. Do not share the clone with unrelated work.
 Validate local commits on the target sandbox before relying on milestones.
 Never loosen isolation to force progress. Do not edit the run concurrently.
+
+Overnight mode accepts local-only plans. A sealed plan with a preview
+checkpoint returns to attended Factory even if a worker wrote a verification
+receipt. Leave at least three leaf slots for admission. Before every spawn,
+including retries, the orchestrator must reserve one leaf with
+`python3 /absolute/factory/scripts/charge.py .factory/SLUG/state.json leaves`.
+Do not spawn if reservation fails. This replaces the ordinary post-spawn
+increment. The CLI relies on the orchestrator following this dispatch protocol.
+
+An interrupted or failed step can leave a `factory-night-SLUG.pending` marker
+under `git rev-parse --git-common-dir`. It records the pre-step revision.
+Confirm the worker stopped, compare HEAD and the diff with the marker, and
+reconcile milestone commits, receipts and budget in attended Factory. Only
+then remove that run's marker and recheck without `--step`.
