@@ -139,7 +139,7 @@ class ProviderTests(unittest.TestCase):
         with closing(http.client.HTTPConnection(url.split("/")[2], timeout=4)) as client:
             client.request("POST", "/v1/responses", json.dumps(PAYLOAD))
             reply = client.getresponse()
-            self.assertEqual(reply.read1(), b": keep-alive\n\n")
+            self.assertEqual(reply.read(len(b": keep-alive\n\n")), b": keep-alive\n\n")
             ready.set()
             self.assertEqual(reply.read(), SSE)
         self.assertEqual(self.q.db.execute("SELECT cost_microusd FROM provider_usage").fetchone()[0], 26)
@@ -155,6 +155,15 @@ class ProviderTests(unittest.TestCase):
             with self.assertRaises(http.client.IncompleteRead):
                 client.getresponse().read()
         self.assertIsNone(self.q.db.execute("SELECT cost_microusd FROM provider_usage").fetchone()[0])
+
+    def test_upstream_disconnect_keeps_full_reservation(self):
+        url, _, response = self.start_fixture()
+        response.read1.side_effect = [SSE, ConnectionResetError()]
+        with closing(http.client.HTTPConnection(url.split("/")[2], timeout=4)) as client:
+            client.request("POST", "/v1/responses", json.dumps(PAYLOAD))
+            with self.assertRaises(http.client.IncompleteRead):
+                client.getresponse().read()
+        self.assertFalse(provider.available(self.q.db, POLICY | {"cap_microusd": 1500}))
 
     def test_loopback_provider(self):
         url, upstream, response = self.start_fixture()
