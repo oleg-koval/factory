@@ -97,3 +97,25 @@ and opens a review-ready draft. Retry with the same digest if queue visibility l
 If the diff or base changed, use `--refresh-approval` in place of `--enable` before publishing
 and review the new patch. If publication already started, recover the saved commit and
 draft instead of refreshing over them.
+
+### Recover an older submodule approval
+
+Factory now writes gitlink changes in Git's short format. If the original run used
+`diff.submodule=log` or `diff`, the patch bytes and digest can change after upgrading.
+Pause the scheduler and preserve its directory and the original worktree. If
+`approval.json` has no `commit`, refresh and review the new checkpoint as above.
+
+If `commit` is present, keep that commit and the original digest.
+
+1. In the recorded worktree, inspect `git show --submodule=short COMMIT`. Verify
+   the parent is `base_head` and review the exact gitlink IDs and PR description.
+   If a remote issue branch or draft exists, verify it points to this commit.
+   Stop on any mismatch.
+2. Run the same `--resume-approval DIGEST` invocation from a separate trusted
+   checkout of the Factory version that created the checkpoint. Use the original
+   Git configuration, scheduler directory and worker worktree. This can publish
+   the saved commit. Proceed only with authorization for that exact change.
+   If verification fails, stop and preserve the evidence for manual reconciliation.
+3. Confirm the draft head matches the saved commit and the handoff reconciles.
+   Resume the upgraded scheduler. Never edit the digest or remove the saved commit
+   to force a refresh.

@@ -209,6 +209,18 @@ class DispatcherTest(unittest.TestCase):
                 self.assertNotEqual(digest, previous)
                 previous = digest
 
+            git(path, "add", "component")
+            git(path, "-c", "user.name=Factory Test", "-c", "user.email=test@example.invalid",
+                "commit", "-m", "test: track component")
+            git(child, "-c", "user.name=Factory Test", "-c", "user.email=test@example.invalid",
+                "commit", "--allow-empty", "-m", "third")
+            git(path, "config", "diff.submodule", "log")
+            _, tree, patch, _ = dispatch.approval.snapshot(path)
+            applied = subprocess.run(["git", "apply", "--cached", "--binary"], cwd=path,
+                                     input=patch, capture_output=True, timeout=60)
+            self.assertEqual(applied.returncode, 0, applied.stderr)
+            self.assertEqual(git(path, "write-tree"), tree)
+
     def test_worker_holds_scheduler_lock_and_failure_leaves_marker(self):
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
