@@ -150,6 +150,8 @@ Independent adoption, performance outcomes, and a complete cross-provider run ar
 
 Built by [Oleg Koval](https://olegkoval.com/).
 
+See [private Factory jobs](service/README.md) for a single-worker queue and SSH client.
+
 ### Optional phase 4 implementation with Pi
 
 In a trusted linked worktree with a sealed version 2 local plan, set

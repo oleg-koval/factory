@@ -1,0 +1,11 @@
+[Unit]
+Description=Private Factory job API
+
+[Socket]
+ListenStream=/run/factory-jobs.sock
+SocketUser=fleet
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target
