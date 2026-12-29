@@ -80,7 +80,10 @@ def execute(slug, brief):
     if type(used) is not int or not initial <= used <= before['budget']['leaves_max']:
         raise ValueError('Unexpected Pi leaf accounting')
     before['budget']['leaves_used'] = used
-    if (before != after or scope_lock.verify(run) or scope_lock.digest(run / 'scope-lock.json') != pin or
+    # Compare typed JSON values, not Python equality (False == 0 == 0.0).
+    # Sorting ignores object key order; parsing above already ignores formatting.
+    if (json.dumps(before, sort_keys=True) != json.dumps(after, sort_keys=True) or
+            scope_lock.verify(run) or scope_lock.digest(run / 'scope-lock.json') != pin or
             subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True, env=env).strip() != check['head'] or
             subprocess.check_output(['git', 'branch', '--show-current'], text=True, env=env).strip()
             != before['isolation']['branch']):
