@@ -433,7 +433,18 @@ with tempfile.TemporaryDirectory() as d:
     assert code == 0 and "GATE: PASS" in out, out
     state["gaps"]["accepted_by"] = None
     state["terminal"] = None
+    os.environ["FACTORY_GH_FIXTURE"] = "rules-only"
+    write(d, answered, "met")
+    code, out = run(d, "delivered")
+    assert code == 0 and "GATE: PASS" in out, out
     for case, reason in {
+        "null-pagination": "required-check evidence incomplete",
+        "partial-graphql": "GitHub GraphQL response incomplete",
+        "policy-empty": "no required status checks configured",
+        "policy-no-rollup": "no required status checks configured",
+        "policy-conflict": "missing or ambiguous",
+        "rules-offline": "effective branch rules unavailable",
+        "rules-malformed": "effective branch rules unavailable",
         "changed": "head mismatch",
         "changed-after-checks": "PR changed before the delivery verdict",
         "missing-cursor": "pagination did not advance",

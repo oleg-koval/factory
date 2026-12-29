@@ -123,6 +123,20 @@ Proof, preflight and inspection jobs are checks. Exclude them from the capacity
 decision. Any increase requires a separate review of queue isolation, budget
 accounting and crash recovery.
 
+### Capacity decision · 2026-12-29
+
+**Keep one worker.** The live queue recorded 15 checks (12 passed, two failed,
+one interrupted), a peak backlog of two and a mean wait of 170 ms. There were
+no live implementation jobs or provider requests. Implementation latency,
+reliability and cost per job remain unmeasured.
+
+In a separate offline burst, four direct Pi jobs queued together. We reopened
+the queue after claiming the first job but before dispatch. Resubmitting its ID
+left it interrupted. The other three finished serially after waiting 0.002,
+1.991 and 4.010 seconds. The simulated provider received three requests.
+Paid spend was $0. This verifies recovery in that scenario. Revisit parallelism
+when real implementation traffic shows sustained queue pressure.
+
 ## Consistency
 
 The jobs table is authoritative. Each transition and audit row commits together.
