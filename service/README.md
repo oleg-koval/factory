@@ -20,7 +20,7 @@ install -Dm700 service/subscription.py "$HOME/.local/bin/factory-subscription"
 ~/.local/bin/factory-subscription pi
 # Deeper review with gpt-6.3-astra at high thinking
 ~/.local/bin/factory-subscription pi astra
-# Or start native Claude Code
+# Or start native Claude Code with Opus 5.6 (claude-opus-5-6)
 ~/.local/bin/factory-subscription claude
 ```
 
