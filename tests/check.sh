@@ -164,6 +164,7 @@ done
 grep -q "change-scan.sh" $f5 || f "phase 5 does not run the change scan"
 python3 -c "import ast;ast.parse(open('$root/scripts/gate.py').read())" || f "gate.py does not parse"
 python3 -c "import ast;ast.parse(open('$root/scripts/status.py').read())" || f "status.py does not parse"
+python3 "$root/tests/test_lessons.py" || f "lesson recurrence checks failed"
 python3 "$root/tests/test_status.py" || f "status output/legacy behavior failed"
 python3 -c "import ast;ast.parse(open('$root/scripts/hard-rules.py').read())" || f "hard-rules.py does not parse"
 bash -n $root/scripts/change-scan.sh || f "change-scan.sh does not parse"

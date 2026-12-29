@@ -30,6 +30,12 @@ enough. A run is the unique `.factory/<slug>` run directory. Count at most one
 occurrence of a given cause in a run, however many retries or repeated messages
 it contains.
 
+To find candidates, run `python3 <skill-dir>/scripts/lessons.py .factory/*/`
+on trusted run directories with receipts from one repository. Pass explicit run
+paths for archived worktrees. It returns cause IDs and slug:line references,
+counting each slug once. Verify the referenced evidence and any corrections
+before acting. The report neither edits files nor opens issues.
+
 Open one owned follow-up when the same confirmed cause occurs in two distinct
 runs, or when a confirmed defect is found after Factory marked an acceptance
 criterion met. If both conditions apply, still create only one follow-up for
@@ -37,6 +43,13 @@ that cause. Link every source run and receipt, assign one owner, and state the
 smallest change to an existing check or instruction plus the proof that will
 show it works. If a follow-up already exists for that cause, link it and add
 the new evidence; do not create a duplicate.
+
+For a confirmed recurrence, use Phase 5 regression proof on the follow-up.
+When approved in scope, add or update one entry per cause in the target
+repository's `docs/factory-lessons.md`. Include affected paths, mechanism,
+prevention rule, test ID, owner and safe evidence references. Keep private
+receipts and credentials out. Recheck that test at the next applicable intake.
+If outside scope, keep the proposal in the follow-up.
 
 For pilot runs, append a closeout row to the existing `receipts.md` table. Put
 the following fields in its `result` cell, separated by semicolons; use
