@@ -16,7 +16,10 @@ with a personal Pro or Max account. Install the launcher from a reviewed checkou
 ```sh
 install -Dm700 service/subscription.py "$HOME/.local/bin/factory-subscription"
 ~/.local/bin/factory-subscription status
+# Routine work with gpt-6.2-sol at medium thinking
 ~/.local/bin/factory-subscription pi
+# Deeper review with gpt-6.3-astra at high thinking
+~/.local/bin/factory-subscription pi astra
 # Or start native Claude Code
 ~/.local/bin/factory-subscription claude
 ```
