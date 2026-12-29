@@ -19,7 +19,7 @@ def clean_env():
     return {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
 
 
-def inspect_run(run, pin):
+def inspect_run(run, pin, *, minimum_leaves=3):
     state = json.loads((run / 'state.json').read_text())
     isolation = state['isolation']
     root = Path.cwd()
@@ -74,8 +74,8 @@ def inspect_run(run, pin):
         used, limit = budget[kind + '_used'], budget[kind + '_max']
         if type(used) is not int or type(limit) is not int or not 0 <= used < limit:
             return result('blocked', 'Factory budget unavailable or exhausted.')
-    if budget['leaves_max'] - budget['leaves_used'] < 3:
-        return result('blocked', 'Insufficient leaf budget for an overnight phase.')
+    if budget['leaves_max'] - budget['leaves_used'] < minimum_leaves:
+        return result('blocked', 'Insufficient leaf budget for this phase.')
     return result('ready', 'Continue phase ' + nxt)
 
 

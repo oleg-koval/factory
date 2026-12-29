@@ -25,6 +25,7 @@ Declare: "plan-equivalence retries max 1".
 
    ```
    M<n>: <goal>
+     risk: low | high
      ac: [AC-ids this milestone proves]
      invariants: [INV-ids this milestone's files touch]
      tracer: <M1: the path this milestone runs end to end, one line> | widens M1
@@ -40,6 +41,9 @@ Declare: "plan-equivalence retries max 1".
      budget: max fixer rounds = 2
    ```
 
+   Mark risk low only for a localized, reversible change with clear tests.
+   Use high for uncertain impact, multiple subsystems, auth, sensitive data,
+   migrations, concurrency, billing, deployment or new external access.
    Any milestone that changes a screen has kind `playwright-ui`. Flag, metric, and Sentry
    work from section 6 gets its own task; when a flag is required, that task lives in M1, since
    the tracer bullet is what runs behind it first.

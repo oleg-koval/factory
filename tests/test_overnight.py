@@ -19,7 +19,7 @@ import zeroshot_leaf
 class OvernightTest(unittest.TestCase):
     def setUp(self):
         # An attended parent may be using Pi while these fixtures exercise overnight mode.
-        self.enterContext(patch.dict(os.environ, FACTORY_ZEROSHOT_MODEL=''))
+        self.enterContext(patch.dict(os.environ, FACTORY_ZEROSHOT_MODEL='', FACTORY_PI_MODEL=''))
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.addCleanup(os.chdir, Path.cwd())
@@ -29,6 +29,8 @@ class OvernightTest(unittest.TestCase):
                         'commit', '-qm', 'base', '--allow-empty'], check=True)
         subprocess.run(['git', 'worktree', 'add', '-q', '-b', 'factory-night/demo/work', 'night'], check=True)
         os.chdir('night')
+        os.environ['FACTORY_PI_BIN'] = str(Path.cwd() / 'pi')
+        os.environ['PI_CODING_AGENT_DIR'] = str(Path.cwd())
         self.run = Path.cwd() / '.factory' / 'demo'
         self.run.mkdir(parents=True)
         (self.run / 'human-plan.md').write_text('## Milestones\nM1: approved slice\nFlag key: none\n')
@@ -52,13 +54,71 @@ class OvernightTest(unittest.TestCase):
             stub = Path.cwd() / runner
             stub.write_text('#!/bin/sh\necho "$@"\n')
             stub.chmod(0o700)
-            for model in ('', 'example'):
+            for model, auto in [('', ''), ('example', ''), ('', 'example')]:
                 self.check_run()
-                env = dict(os.environ, FACTORY_ZEROSHOT_MODEL=model, FACTORY_OVERNIGHT='0',
+                env = dict(os.environ, FACTORY_ZEROSHOT_MODEL=model, FACTORY_PI_MODEL=auto, FACTORY_OVERNIGHT='0',
                            PATH=str(Path.cwd()) + os.pathsep + os.environ['PATH'])
                 result = subprocess.run(['bash', ROOT / 'scripts/run.sh', 'demo', '--runner', runner,
                                          '--max', '1'], env=env, text=True, capture_output=True, check=True)
-                self.assertEqual('zeroshot_leaf.py' in result.stdout, bool(model))
+                self.assertEqual('zeroshot_leaf.py' in result.stdout, bool(model or auto))
+
+    def test_pi_route(self):
+        plan = self.run / 'agent-plan.md'
+        original = plan.read_text()
+        for risk in ('', '## Reuse index\n  risk: low', '  risk: high', '  risk: low\n  risk: high', '  risk: low\nM2: another',
+                     '  risk: low\nINV-1: shared counter'):
+            plan.write_text(original + risk + '\n')
+            self.assertEqual(zeroshot_leaf.select_route(self.run, self.state), 'zeroshot-pi')
+        plan.write_text(original + '  risk: low\n')
+        for change in (dict(depth='full'), {'class': 'incident'}, {'class': 'bug'}):
+            self.assertEqual(zeroshot_leaf.select_route(self.run, self.state | change), 'zeroshot-pi')
+        with patch.dict(os.environ, FACTORY_ZEROSHOT_MODEL='pinned'):
+            self.assertEqual(zeroshot_leaf.select_route(self.run, self.state), 'zeroshot-pi')
+
+    @patch.dict(os.environ, FACTORY_OVERNIGHT='0')
+    def test_direct_pi(self):
+        plan = self.run / 'agent-plan.md'
+        plan.write_text(plan.read_text() + '  risk: low\n')
+        scope_lock.seal(self.run)
+        self.state['budget']['leaves_max'] = 1
+        state = self.run / 'state.json'
+        state.write_text(json.dumps(self.state))
+        pi = Path(os.environ['FACTORY_PI_BIN'])
+        pi.write_text('#!/bin/sh\necho wrong-cli\n')
+        pi.chmod(0o700)
+        os.environ['FACTORY_PI_MODEL'] = 'example'
+        with self.assertRaisesRegex(ValueError, 'coding agent'):
+            zeroshot_leaf.execute('demo', 'apply')
+        self.assertEqual(json.loads(state.read_text()), self.state)
+        pi.write_text('#!/bin/sh\nif [ "$1" = --version ]; then echo 1.12.0; exit; fi\nexit 2\n')
+        with self.assertRaisesRegex(ValueError, 'credentials unavailable'):
+            zeroshot_leaf.execute('demo', 'apply')
+        self.assertEqual(json.loads(state.read_text()), self.state)
+        pi.write_text('#!/bin/sh\nif [ "$1" = --version ]; then echo 1.12.0; exit; fi\nif [ "$1" = auth ]; then exit 0; fi\necho "$@" > called\n')
+        zeroshot_leaf.execute('demo', 'apply')
+        self.assertIn('--model example', Path('called').read_text())
+        self.assertIn('direct-pi', (self.run / 'receipts.md').read_text())
+        self.assertEqual(json.loads(state.read_text())['budget']['leaves_used'], 1)
+        with self.assertRaisesRegex(ValueError, 'budget'):
+            zeroshot_leaf.execute('demo', 'apply')
+
+    def test_pi_managed_binary_and_read_only_profile(self):
+        home = Path.cwd()
+        agent = home / '.pi/agent'
+        (agent / 'bin').mkdir(parents=True)
+        managed = agent / 'bin/pi'
+        managed.write_text('#!/bin/sh\necho 1.12.0\n')
+        managed.chmod(0o700)
+        (agent / 'auth.json').write_text('{"openai":{"type":"oauth","access":"test","refresh":"private"},"other":{}}')
+        with patch.dict(os.environ, HOME=str(home), FACTORY_PI_BIN=''):
+            self.assertEqual(zeroshot_leaf.executable(), str(managed))
+        env = {'PI_CODING_AGENT_DIR': str(agent)}
+        with patch.object(tempfile, 'TemporaryDirectory', side_effect=PermissionError):
+            zeroshot_leaf.prepare_profile(env, home)
+        local = Path(env['PI_CODING_AGENT_DIR'])
+        self.assertNotEqual(local, agent)
+        self.assertEqual(json.loads((local / 'auth.json').read_text()), {'openai': {'type': 'oauth', 'access': 'test', 'refresh': ''}})
+        self.assertEqual((local / 'auth.json').stat().st_mode & 0o777, 0o600)
 
     def test_zeroshot_refuses_unknown_template(self):
         with self.assertRaisesRegex(ValueError, 'template'):
@@ -68,7 +128,7 @@ class OvernightTest(unittest.TestCase):
         self.state['budget']['leaves_max'] = 3
         self.check_run()
         pi = Path.cwd() / 'pi'
-        pi.write_text('#!/bin/sh\necho called >> calls\n')
+        pi.write_text('#!/bin/sh\nif [ "$1" = --version ]; then echo 1.12.0; exit; fi\nif [ "$1" = auth ]; then exit 0; fi\necho called >> calls\n')
         pi.chmod(0o700)
         zs = Path.cwd() / 'zeroshot'
         zs.write_text("""#!/bin/sh
@@ -108,7 +168,7 @@ if pi extra 2>/dev/null; then exit 1; fi
 
     def test_zeroshot_post_run_guards(self):
         pi = Path.cwd() / 'pi'
-        pi.write_text('#!/bin/sh\nexit 0\n')
+        pi.write_text('#!/bin/sh\nif [ "$1" = --version ]; then echo 1.12.0; exit; fi\nif [ "$1" = auth ]; then exit 0; fi\nexit 0\n')
         pi.chmod(0o700)
         zs = Path.cwd() / 'zeroshot'
         zs.write_text("""#!/bin/sh
@@ -151,7 +211,7 @@ exit "$EXIT_CODE"
 
     def test_zeroshot_state_serialization(self):
         pi = Path.cwd() / 'pi'
-        pi.write_text('#!/bin/sh\nexit 0\n')
+        pi.write_text('#!/bin/sh\nif [ "$1" = --version ]; then echo 1.12.0; exit; fi\nif [ "$1" = auth ]; then exit 0; fi\nexit 0\n')
         pi.chmod(0o700)
         zs = Path.cwd() / 'zeroshot'
         zs.write_text(f'#!{sys.executable}\n' + """import json
