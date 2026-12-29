@@ -56,9 +56,21 @@ class JobTests(unittest.TestCase):
             self.q.transition("two", "succeeded")
         self.assertEqual(self.q.request({"op": "get", "id": "two"})["state"], "succeeded")
 
+    def test_approval_names_reserved_without_breaking_legacy_replay(self):
+        key = "a" * 64
+        cmd = {"op": "submit", "id": key, "task": "proof"}
+        for task in ("proof", "preflight"):
+            with self.assertRaisesRegex(ValueError, "reserved"):
+                self.q.request(cmd | {"task": task})
+        with self.q.db:
+            self.q.db.execute("INSERT INTO jobs VALUES (?, 'proof', 'succeeded', 1, 2, 3)", (key,))
+        self.assertEqual(self.q.request(cmd)["state"], "succeeded")
+        self.assertEqual(self.q.request({"op": "get", "id": key})["state"], "succeeded")
+        self.assertEqual(self.q.request(cmd | {"id": key[:-1]})["state"], "queued")
+
     def test_missing_credential_does_not_consume_approval(self):
         manifest = self.home / "approval.json"
-        manifest.write_text('{"action":"implement"}')
+        manifest.write_text('{"action":"implement","model":"fixture","state":{},"agent-plan.md":"test"}')
         key = scope_lock.digest(manifest)
         request = {"op": "submit", "id": key, "task": "implement"}
         with (
@@ -68,6 +80,20 @@ class JobTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "model not configured"):
                 self.q.request(request)
             (self.home / "openai").write_text("fixture")
+            with self.assertRaisesRegex(ValueError, "model not configured"):
+                self.q.request(request)
+            (self.home / "policy").write_text(
+                json.dumps(
+                    {
+                        "model": "fixture",
+                        "cap_microusd": 1100,
+                        "context_tokens": 1000,
+                        "max_output_tokens": 50,
+                        "input_microusd": 1,
+                        "output_microusd": 2,
+                    }
+                )
+            )
             self.assertEqual(self.q.request(request)["state"], "queued")
             self.assertTrue(self.q.request({"op": "health"})["model_configured"])
 
@@ -137,6 +163,10 @@ class JobTests(unittest.TestCase):
                 self.q.request({"op": "submit", "id": key, "task": "inspect"})
             manifest.write_bytes(original)
             self.q.request({"op": "submit", "id": key, "task": "inspect"})
+        self.assertEqual(
+            self.q.db.execute("SELECT route FROM job_routes WHERE job_id=?", (key,)).fetchone()[0],
+            "direct-pi",
+        )
         os.chdir(out)
         spec = json.loads(manifest.read_text())
         with self.assertRaises(ValueError):

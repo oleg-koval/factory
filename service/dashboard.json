@@ -1,0 +1,149 @@
+{
+  "uid": "factory-jobs",
+  "title": "Factory jobs",
+  "tags": [
+    "factory"
+  ],
+  "editable": false,
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Jobs · lifetime",
+      "description": "Proof, preflight and inspection jobs are counted separately from implementation work.",
+      "gridPos": {"x":0,"y":0,"w":8,"h":5},
+      "datasource": {"type":"prometheus","uid":"fleet-k3s"},
+      "fieldConfig": {"defaults":{"unit":"none","color":{"mode":"fixed","fixedColor":"blue"},"noValue":"—","mappings":[{"type":"special","options":{"match":"nan","result":{"text":"—","color":"gray"}}}]},"overrides":[]},
+      "options": {"reduceOptions":{"calcs":["lastNotNull"],"values":false},"orientation":"horizontal","textMode":"value_and_name","colorMode":"value","graphMode":"none","justifyMode":"center","text":{"titleSize":14,"valueSize":30}},
+      "targets": [{"refId":"A","expr":"sum(factory_jobs{kind=\"check\"})","legendFormat":"Checks","instant":true,"range":false},{"refId":"B","expr":"sum(factory_jobs{kind=\"implement\"})","legendFormat":"Implementation","instant":true,"range":false}]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Implementation queue",
+      "description": "",
+      "gridPos": {"x":8,"y":0,"w":8,"h":5},
+      "datasource": {"type":"prometheus","uid":"fleet-k3s"},
+      "fieldConfig": {"defaults":{"unit":"none","color":{"mode":"fixed","fixedColor":"purple"},"noValue":"—","mappings":[{"type":"special","options":{"match":"nan","result":{"text":"—","color":"gray"}}}]},"overrides":[]},
+      "options": {"reduceOptions":{"calcs":["lastNotNull"],"values":false},"orientation":"horizontal","textMode":"value_and_name","colorMode":"value","graphMode":"none","justifyMode":"center","text":{"titleSize":14,"valueSize":30}},
+      "targets": [{"refId":"A","expr":"factory_jobs{kind=\"implement\",state=\"queued\"}","legendFormat":"Waiting","instant":true,"range":false},{"refId":"B","expr":"factory_jobs{kind=\"implement\",state=\"running\"}","legendFormat":"Running","instant":true,"range":false}]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Success · completed jobs",
+      "description": "Lifetime success ratio. The denominator includes interruptions, blocked jobs and timeouts.",
+      "gridPos": {"x":16,"y":0,"w":8,"h":5},
+      "datasource": {"type":"prometheus","uid":"fleet-k3s"},
+      "fieldConfig": {"defaults":{"unit":"percentunit","color":{"mode":"fixed","fixedColor":"green"},"noValue":"—","mappings":[{"type":"special","options":{"match":"nan","result":{"text":"—","color":"gray"}}}]},"overrides":[]},
+      "options": {"reduceOptions":{"calcs":["lastNotNull"],"values":false},"orientation":"horizontal","textMode":"value_and_name","colorMode":"value","graphMode":"none","justifyMode":"center","text":{"titleSize":14,"valueSize":30}},
+      "targets": [{"refId":"A","expr":"factory_success_ratio{kind=\"check\"} or on() (sum(factory_jobs) * NaN)","legendFormat":"Checks","instant":true,"range":false},{"refId":"B","expr":"factory_success_ratio{kind=\"implement\"} or on() (sum(factory_jobs) * NaN)","legendFormat":"Implementation","instant":true,"range":false}]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Mean queue wait",
+      "description": "Time between submission and first start across started jobs.",
+      "gridPos": {"x":0,"y":5,"w":8,"h":5},
+      "datasource": {"type":"prometheus","uid":"fleet-k3s"},
+      "fieldConfig": {"defaults":{"unit":"s","color":{"mode":"fixed","fixedColor":"blue"},"noValue":"—","mappings":[{"type":"special","options":{"match":"nan","result":{"text":"—","color":"gray"}}}]},"overrides":[]},
+      "options": {"reduceOptions":{"calcs":["lastNotNull"],"values":false},"orientation":"horizontal","textMode":"value_and_name","colorMode":"value","graphMode":"none","justifyMode":"center","text":{"titleSize":14,"valueSize":30}},
+      "targets": [{"refId":"A","expr":"factory_wait_seconds{kind=\"check\"} or on() (sum(factory_jobs) * NaN)","legendFormat":"Checks","instant":true,"range":false},{"refId":"B","expr":"factory_wait_seconds{kind=\"implement\"} or on() (sum(factory_jobs) * NaN)","legendFormat":"Implementation","instant":true,"range":false}]
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Mean run time",
+      "description": "Time from start to terminal state across finished jobs.",
+      "gridPos": {"x":8,"y":5,"w":8,"h":5},
+      "datasource": {"type":"prometheus","uid":"fleet-k3s"},
+      "fieldConfig": {"defaults":{"unit":"s","color":{"mode":"fixed","fixedColor":"blue"},"noValue":"—","mappings":[{"type":"special","options":{"match":"nan","result":{"text":"—","color":"gray"}}}]},"overrides":[]},
+      "options": {"reduceOptions":{"calcs":["lastNotNull"],"values":false},"orientation":"horizontal","textMode":"value_and_name","colorMode":"value","graphMode":"none","justifyMode":"center","text":{"titleSize":14,"valueSize":30}},
+      "targets": [{"refId":"A","expr":"factory_duration_seconds{kind=\"check\"} or on() (sum(factory_jobs) * NaN)","legendFormat":"Checks","instant":true,"range":false},{"refId":"B","expr":"factory_duration_seconds{kind=\"implement\"} or on() (sum(factory_jobs) * NaN)","legendFormat":"Implementation","instant":true,"range":false}]
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Queue retries",
+      "description": "Additional starts per job ID. Duplicate submissions do not count as retries. No starts means no measurement.",
+      "gridPos": {"x":16,"y":5,"w":8,"h":5},
+      "datasource": {"type":"prometheus","uid":"fleet-k3s"},
+      "fieldConfig": {"defaults":{"unit":"none","color":{"mode":"fixed","fixedColor":"orange"},"noValue":"—","mappings":[{"type":"special","options":{"match":"nan","result":{"text":"—","color":"gray"}}}]},"overrides":[]},
+      "options": {"reduceOptions":{"calcs":["lastNotNull"],"values":false},"orientation":"horizontal","textMode":"value_and_name","colorMode":"value","graphMode":"none","justifyMode":"center","text":{"titleSize":14,"valueSize":30}},
+      "targets": [{"refId":"A","expr":"factory_retries{kind=\"check\"} or on() (sum(factory_jobs) * NaN)","legendFormat":"Checks","instant":true,"range":false},{"refId":"B","expr":"factory_retries{kind=\"implement\"} or on() (sum(factory_jobs) * NaN)","legendFormat":"Implementation","instant":true,"range":false}]
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "Check outcomes",
+      "description": "Lifetime outcomes. Failed includes timeouts and blocked runs.",
+      "gridPos": {"x":0,"y":10,"w":8,"h":5},
+      "datasource": {"type":"prometheus","uid":"fleet-k3s"},
+      "fieldConfig": {"defaults":{"unit":"none","color":{"mode":"fixed","fixedColor":"blue"},"noValue":"—","mappings":[{"type":"special","options":{"match":"nan","result":{"text":"—","color":"gray"}}}]},"overrides":[]},
+      "options": {"reduceOptions":{"calcs":["lastNotNull"],"values":false},"orientation":"horizontal","textMode":"value_and_name","colorMode":"value","graphMode":"none","justifyMode":"center","text":{"titleSize":14,"valueSize":30}},
+      "targets": [{"refId":"A","expr":"sum(factory_jobs{kind=\"check\",state=~\"succeeded\"})","legendFormat":"Passed","instant":true,"range":false},{"refId":"B","expr":"sum(factory_jobs{kind=\"check\",state=~\"failed|timeout|blocked\"})","legendFormat":"Failed","instant":true,"range":false},{"refId":"C","expr":"sum(factory_jobs{kind=\"check\",state=~\"interrupted\"})","legendFormat":"Interrupted","instant":true,"range":false}]
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "Implementation outcomes",
+      "description": "Lifetime outcomes. Failed includes timeouts and blocked runs.",
+      "gridPos": {"x":8,"y":10,"w":8,"h":5},
+      "datasource": {"type":"prometheus","uid":"fleet-k3s"},
+      "fieldConfig": {"defaults":{"unit":"none","color":{"mode":"fixed","fixedColor":"blue"},"noValue":"—","mappings":[{"type":"special","options":{"match":"nan","result":{"text":"—","color":"gray"}}}]},"overrides":[]},
+      "options": {"reduceOptions":{"calcs":["lastNotNull"],"values":false},"orientation":"horizontal","textMode":"value_and_name","colorMode":"value","graphMode":"none","justifyMode":"center","text":{"titleSize":14,"valueSize":30}},
+      "targets": [{"refId":"A","expr":"sum(factory_jobs{kind=\"implement\",state=~\"succeeded\"})","legendFormat":"Passed","instant":true,"range":false},{"refId":"B","expr":"sum(factory_jobs{kind=\"implement\",state=~\"failed|timeout|blocked\"})","legendFormat":"Failed","instant":true,"range":false},{"refId":"C","expr":"sum(factory_jobs{kind=\"implement\",state=~\"interrupted\"})","legendFormat":"Interrupted","instant":true,"range":false}]
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "Approved routes",
+      "description": "Routes chosen for inspections and implementations. Unknown includes historical approvals without recorded routes.",
+      "gridPos": {"x":16,"y":10,"w":8,"h":5},
+      "datasource": {"type":"prometheus","uid":"fleet-k3s"},
+      "fieldConfig": {"defaults":{"unit":"none","color":{"mode":"fixed","fixedColor":"purple"},"noValue":"—","mappings":[{"type":"special","options":{"match":"nan","result":{"text":"—","color":"gray"}}}]},"overrides":[]},
+      "options": {"reduceOptions":{"calcs":["lastNotNull"],"values":false},"orientation":"horizontal","textMode":"value_and_name","colorMode":"value","graphMode":"none","justifyMode":"center","text":{"titleSize":14,"valueSize":30}},
+      "targets": [{"refId":"A","expr":"sum(factory_routes{route=\"direct-pi\"})","legendFormat":"Direct Pi","instant":true,"range":false},{"refId":"B","expr":"sum(factory_routes{route=\"zeroshot-pi\"})","legendFormat":"Zeroshot","instant":true,"range":false},{"refId":"C","expr":"sum(factory_routes{route=\"unknown\"})","legendFormat":"Unknown","instant":true,"range":false}]
+    },
+    {
+      "id": 10,
+      "type": "stat",
+      "title": "Tokens · settled requests",
+      "description": "Lifetime usage. A dash means no settled usage has been observed.",
+      "gridPos": {"x":0,"y":15,"w":8,"h":5},
+      "datasource": {"type":"prometheus","uid":"fleet-k3s"},
+      "fieldConfig": {"defaults":{"unit":"none","color":{"mode":"fixed","fixedColor":"green"},"noValue":"—","mappings":[{"type":"special","options":{"match":"nan","result":{"text":"—","color":"gray"}}}]},"overrides":[]},
+      "options": {"reduceOptions":{"calcs":["lastNotNull"],"values":false},"orientation":"horizontal","textMode":"value_and_name","colorMode":"value","graphMode":"none","justifyMode":"center","text":{"titleSize":14,"valueSize":30}},
+      "targets": [{"refId":"A","expr":"factory_tokens{direction=\"input\"} or on() (sum(factory_jobs) * NaN)","legendFormat":"Input","instant":true,"range":false},{"refId":"B","expr":"factory_tokens{direction=\"output\"} or on() (sum(factory_jobs) * NaN)","legendFormat":"Output","instant":true,"range":false}]
+    },
+    {
+      "id": 11,
+      "type": "stat",
+      "title": "Estimated cost · settled requests",
+      "description": "Lifetime estimate using configured rates. Unsettled reservations are excluded.",
+      "gridPos": {"x":8,"y":15,"w":8,"h":5},
+      "datasource": {"type":"prometheus","uid":"fleet-k3s"},
+      "fieldConfig": {"defaults":{"unit":"currencyUSD","color":{"mode":"fixed","fixedColor":"green"},"noValue":"—","mappings":[{"type":"special","options":{"match":"nan","result":{"text":"—","color":"gray"}}}],"decimals":6},"overrides":[]},
+      "options": {"reduceOptions":{"calcs":["lastNotNull"],"values":false},"orientation":"horizontal","textMode":"value","colorMode":"value","graphMode":"none","justifyMode":"center","text":{"titleSize":14,"valueSize":36}},
+      "targets": [{"refId":"A","expr":"factory_cost_usd or on() (sum(factory_jobs) * NaN)","legendFormat":"USD","instant":true,"range":false}]
+    },
+    {
+      "id": 12,
+      "type": "stat",
+      "title": "Unsettled requests",
+      "description": "In-flight requests and responses with missing usage. Reconcile before making budget decisions.",
+      "gridPos": {"x":16,"y":15,"w":8,"h":5},
+      "datasource": {"type":"prometheus","uid":"fleet-k3s"},
+      "fieldConfig": {"defaults":{"unit":"none","color":{"mode":"fixed","fixedColor":"orange"},"noValue":"—","mappings":[{"type":"special","options":{"match":"nan","result":{"text":"—","color":"gray"}}}]},"overrides":[]},
+      "options": {"reduceOptions":{"calcs":["lastNotNull"],"values":false},"orientation":"horizontal","textMode":"value","colorMode":"value","graphMode":"none","justifyMode":"center","text":{"titleSize":14,"valueSize":36}},
+      "targets": [{"refId":"A","expr":"factory_unsettled_requests","legendFormat":"Requests","instant":true,"range":false}]
+    }
+  ]
+}

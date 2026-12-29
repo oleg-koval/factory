@@ -4,6 +4,8 @@ Run one trusted operator's jobs on one Linux host. The server and its single
 worker thread share SQLite. A Unix socket owned by the operator provides access.
 Use SSH to invoke the client. Never forward the socket to untrusted clients.
 
+For AgentOS setup and reviewed regression drafts, see [Agent access and learning](agents.md).
+
 ## Usage
 
 On the host, run the following from the installed Factory directory.
@@ -17,7 +19,7 @@ python3 service/client.py submit runtime-1 preflight
 
 The protocol is one newline-terminated JSON object per connection, at most
 2048 bytes. For example, `{"op":"submit","id":"check-1","task":"proof"}`.
-Health reports counts, concurrency and credential presence. Preflight checks
+Health reports counts, concurrency and provider readiness. Preflight checks
 Pi version and the Zeroshot graph without spending tokens. Proof runs the
 terminal gate examples. Each ID identifies one job forever. Repeated submissions
 return its state and history. Changing the task for the same ID is rejected.
@@ -46,13 +48,11 @@ python3 /opt/factory-jobs/service/client.py submit "$id" inspect
 ```
 
 Submit `implement` instead for the explicitly authorized implementation pack.
-The server binds the action to the approval digest. It rejects model jobs
-when the credential is missing. To enable them, provision a dedicated provider
-API key with limited spend via a systemd `LoadCredential=openai:/path/to/key`
-drop-in and restart when idle. Do not copy interactive login tokens. The
-provider key is available to implementation code and its subprocesses.
-Only use trusted repositories and reviewed input. Apply network policy at the
-host boundary before enabling model work. Inspect runs have no network.
+The server binds the action to the approval digest. Model work defaults to
+disabled. Follow [Private model access](provider.md) for credential isolation,
+budget policy and restricted network access. The sandbox cannot contact the
+provider directly. The host relay handles authorized requests. Use only
+trusted repositories and reviewed input.
 
 Jobs run the existing linked-worktree and scope checks. Implement runs only
 the phase 4 implementation helper. A successful job means that step exited
@@ -85,10 +85,43 @@ sudo systemctl enable --now factory-jobs.socket
 The process has no capabilities. Systemd bounds the service to one CPU, 2 GiB
 and 128 tasks, with private temporary storage. The server limits implement to 20
 minutes and proof, preflight and inspect to 60 seconds. Bubblewrap mounts only the runtime,
-one approval and bundle, and one writable job directory. Keep the queue on local
+one approval and bundle, one writable job directory and, for implementation,
+the provider relay socket. Keep the queue on local
 disk. Check `journalctl -u factory-jobs.service` for outcomes. For rollback stop
 both units, disable the socket and restore the preceding release. Preserve
 the database, approvals and work directories. Reconcile interrupted jobs manually.
+
+## Observe the queue
+
+Start the updated service first to initialize its tables. From
+`/var/lib/factory-jobs`, run the exporter under an account with read access to
+the database. Keep it separate from the provider credentials.
+
+```sh
+python3 -IB /opt/factory-jobs/service/metrics.py --print
+python3 -IB /opt/factory-jobs/service/metrics.py "$BIND_IP" "$PORT" "$SCRAPER_IP"
+```
+
+Bind only on a trusted private network. Restrict the firewall to the scraper.
+The HTTP listener serves `GET /metrics` to that single IPv4 peer. It ignores
+forwarded addresses. Scrape at 30-second intervals and provision
+[Factory jobs](dashboard.json) in Grafana with the Prometheus data source UID
+`fleet-k3s`. Use a single exporter per database. Stop the exporter and remove
+the scrape target and dashboard to roll back.
+
+The dashboard shows lifetime counts and means as of the selected end time.
+A dash indicates missing observations. Estimated costs and tokens include only
+settled requests. Unsettled reservations remain separate. Queue retries count
+extra starts for the same ID. Duplicate submissions and model requests are
+not queue retries. Historical inspections without recorded routes appear as
+unknown. Metrics exclude job IDs, prompts, arbitrary model names and paths.
+
+Keep one worker until representative implementation runs establish reliable
+recovery, success rates and sustained wait times. Review backlog over time
+with `max_over_time(factory_jobs{kind="implement",state="queued"}[24h])`.
+Proof, preflight and inspection jobs are checks. Exclude them from the capacity
+decision. Any increase requires a separate review of queue isolation, budget
+accounting and crash recovery.
 
 ## Consistency
 

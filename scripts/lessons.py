@@ -6,7 +6,7 @@ import re
 import sys
 
 
-def follow_ups(runs):
+def follow_ups(runs, *, eligible=None):
     evidence = defaultdict(dict)
     escaped = set()
     for run in runs:
@@ -30,6 +30,8 @@ def follow_ups(runs):
             if (not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,79}', cause)
                     or cause in ('none', 'unknown') or fields.get('occurrence') != '1'
                     or fields.get('evidence', '').lower() in ('', 'unknown', 'none', 'n/a', '-')):
+                continue
+            if eligible is not None and not eligible(run, fields):
                 continue
             evidence[cause].setdefault(run.name, number)
             if fields.get('escaped_after_pass') == 'yes':
