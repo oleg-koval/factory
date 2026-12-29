@@ -23,8 +23,6 @@ def request(host, args):
         parser.error("expected health, get ID, or submit ID TASK")
     if cmd.op != "health" and not re.fullmatch("[a-z0-9][a-z0-9_-]{0,63}", cmd.id or ""):
         parser.error("invalid job ID")
-    if cmd.task in ("proof", "preflight") and re.fullmatch("[a-f0-9]{64}", cmd.id):
-        parser.error("digest reserved for approved jobs")
     if cmd.task in ("inspect", "implement") and not re.fullmatch("[a-f0-9]{64}", cmd.id):
         parser.error("expected a registered approval digest")
     remote = "python3 -I /opt/factory-jobs/service/client.py " + " ".join(

@@ -144,11 +144,26 @@ def request_body(raw, policy):
 
 class Handler(BaseHTTPRequestHandler):
     timeout = 15
+    protocol_version = "HTTP/1.1"
 
     def log_message(self, *args):
         pass  # Never persist request content or headers.
 
     def do_POST(self):
+        self.close_connection = True
+        started = False
+
+        def emit(chunk):
+            nonlocal started
+            if not started:
+                started = True
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Transfer-Encoding", "chunked")
+                self.send_header("Connection", "close")
+                self.end_headers()
+            self.wfile.write(f"{len(chunk):x}\r\n".encode() + chunk + b"\r\n")
+
         try:
             n = int(self.headers["Content-Length"])
             if self.path != ENDPOINT or not 0 < n <= LIMIT or self.headers.get("Transfer-Encoding"):
@@ -156,7 +171,10 @@ class Handler(BaseHTTPRequestHandler):
             raw = self.rfile.read(n)
             if len(raw) != n:
                 raise ValueError("incomplete request")
-            body = self.server.dispatch(raw)
+            self.server.dispatch(raw, emit)
+            if not started:
+                raise ValueError("empty upstream")
+            self.wfile.write(b"0\r\n\r\n")
         except (
             ValueError,
             KeyError,
@@ -167,25 +185,25 @@ class Handler(BaseHTTPRequestHandler):
             sqlite3.Error,
             http.client.HTTPException,
         ):
-            self.send_error(403)
-            return
-        self.send_response(200)
-        self.send_header("Content-Type", "text/event-stream")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+            # After headers, an absent final chunk tells both hops the stream failed.
+            if not started:
+                self.send_error(403)
 
 
-def send(conn, body, headers):
+def send(conn, body, headers, emit):
     with closing(conn):
         conn.request("POST", ENDPOINT, body, headers)
-        response = conn.getresponse()
-        if response.status != 200:
-            raise ValueError("provider unavailable")
-        result = response.read(LIMIT + 1)
-        if len(result) > LIMIT:
-            raise ValueError("response too large")
-        return result
+        with closing(conn.getresponse()) as response:
+            if response.status != 200:
+                raise ValueError("provider unavailable")
+            remaining = LIMIT
+            while chunk := response.read1(min(65536, remaining + 1)):
+                remaining -= len(chunk)
+                if remaining < 0:
+                    raise ValueError("response too large")
+                emit(chunk)
+            if response.length:
+                raise ValueError("incomplete response")
 
 
 @contextmanager
@@ -217,13 +235,18 @@ def relay(sock, job, path, model):
         if model != policy["model"] or not available(db, policy):
             raise ValueError("unapproved model or exhausted budget")
 
-    def dispatch(raw):
+    def dispatch(raw, emit):
         body = request_body(raw, policy)
         row = reserve(path, job, policy)
         conn = http.client.HTTPSConnection("api.openai.com", timeout=120)
-        result = send(conn, body, {"Authorization": "Bearer " + key, "Content-Type": "application/json"})
+        result = bytearray()
+
+        def forward(chunk):
+            result.extend(chunk)
+            emit(chunk)
+
+        send(conn, body, {"Authorization": "Bearer " + key, "Content-Type": "application/json"}, forward)
         settle(path, row, policy, result)
-        return result
 
     return serve(socketserver.UnixStreamServer(str(sock), Handler), dispatch)
 
@@ -231,13 +254,13 @@ def relay(sock, job, path, model):
 @contextmanager
 def loopback(sock):
     # Pi accepts a TCP base URL, while the sandbox only gets this job's Unix socket.
-    def dispatch(body):
+    def dispatch(body, emit):
         conn = http.client.HTTPConnection("localhost", timeout=130)
         with socket.socket(socket.AF_UNIX) as client:
             client.settimeout(130)
             client.connect(str(sock))
             conn.sock = client
-            return send(conn, body, {"Content-Type": "application/json"})
+            send(conn, body, {"Content-Type": "application/json"}, emit)
 
     server = HTTPServer(("127.0.0.1", 0), Handler)
     with serve(server, dispatch):

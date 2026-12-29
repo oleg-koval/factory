@@ -46,10 +46,18 @@ exit "$RC"
         )
         self.assertEqual(self.invoke("health", result='{"limit":1,"counts":{}}').returncode, 0)
 
+    def test_server_decides_legacy_check_replay(self):
+        for task, key in [("proof", "a" * 64), ("preflight", "0" * 64)]:
+            job = {"id": key, "state": "succeeded", "task": task}
+            reply = self.invoke("submit", key, task, result=json.dumps(job))
+            self.assertEqual(reply.returncode, 0, reply.stderr)
+            self.assertEqual(json.loads(reply.stdout), job)
+        rejected = self.invoke("submit", "b" * 64, "proof", result='{"error":"reserved"}', rc="1")
+        self.assertEqual(rejected.returncode, 1)
+        self.assertEqual(len(self.log.read_text().splitlines()), 3)
+
     def test_untrusted_arguments_never_connect(self):
         for command in [
-            ["submit", "a" * 64, "proof"],
-            ["submit", "0" * 64, "preflight"],
             ["submit", "id;ls", "proof"],
             ["get", "x\ny"],
             ["get", "-id"],

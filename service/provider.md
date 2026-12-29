@@ -72,7 +72,9 @@ key and a loopback endpoint. Only an implementation job gets a per-job Unix
 socket. The trusted host accepts text requests for the approved model and
 forwards them only to `https://api.openai.com/v1/responses` over verified TLS.
 It supplies its own headers and rejects redirects, hosted tools and non-text
-input. Requests and replies are buffered up to 8 MiB each. Both direct Pi and
+input. Requests and streamed replies are limited to 8 MiB each. The relay forwards
+chunks immediately and retains a bounded copy in memory to settle usage after
+complete transfer. An interrupted upstream keeps the full reservation. Both direct Pi and
 Pi launched by Zeroshot use the same boundary. Any code in an implementation
 job can submit text through that socket and consume the remaining budget.
 Review repo contents and the brief for sensitive data before authorizing a job.

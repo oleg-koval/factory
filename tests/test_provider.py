@@ -7,6 +7,7 @@ import os
 import sqlite3
 import sys
 import tempfile
+import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import chdir, closing
@@ -104,13 +105,14 @@ class ProviderTests(unittest.TestCase):
             self.assertEqual(jobs.execute(job, "implement"), "blocked")
             launch.assert_called_once()
 
-    def test_loopback_provider(self):
+    def start_fixture(self):
         self.policy.write_text(json.dumps(POLICY))
         self.enterContext(patch.dict(os.environ, HOME=str(self.home)))
         self.enterContext(patch("provider.http.client.HTTPSConnection"))
         upstream = provider.http.client.HTTPSConnection.return_value
         response = upstream.getresponse.return_value
         response.status = 200
+        response.length = None
         response.read.return_value = SSE
         sock = self.home / "relay"
         self.enterContext(provider.relay(sock, "approved", self.home / "jobs.sqlite", "fixture"))
@@ -119,6 +121,44 @@ class ProviderTests(unittest.TestCase):
         url = cfg["providers"]["openai"]["baseUrl"]
         self.assertTrue(url.startswith("http://127.0.0.1:"))
         self.assertNotIn("test-only-secret", json.dumps(cfg))
+
+        return url, upstream, response
+
+    def test_stream_before_completion(self):
+        url, _, response = self.start_fixture()
+        ready = threading.Event()
+        chunks = iter([b": keep-alive\n\n", SSE[:20], SSE[20:], b""])
+
+        def read_chunk(_):
+            chunk = next(chunks)
+            if chunk == SSE[:20] and not ready.wait(2):
+                raise TimeoutError
+            return chunk
+
+        response.read1.side_effect = read_chunk
+        with closing(http.client.HTTPConnection(url.split("/")[2], timeout=4)) as client:
+            client.request("POST", "/v1/responses", json.dumps(PAYLOAD))
+            reply = client.getresponse()
+            self.assertEqual(reply.read1(), b": keep-alive\n\n")
+            ready.set()
+            self.assertEqual(reply.read(), SSE)
+        self.assertEqual(self.q.db.execute("SELECT cost_microusd FROM provider_usage").fetchone()[0], 26)
+
+    def test_cumulative_stream_limit_preserves_reservation(self):
+        url, _, response = self.start_fixture()
+        response.read1.side_effect = [SSE, b"x" * 512, b""]
+        with (
+            patch.object(provider, "LIMIT", 512),
+            closing(http.client.HTTPConnection(url.split("/")[2], timeout=4)) as client,
+        ):
+            client.request("POST", "/v1/responses", json.dumps(PAYLOAD))
+            with self.assertRaises(http.client.IncompleteRead):
+                client.getresponse().read()
+        self.assertIsNone(self.q.db.execute("SELECT cost_microusd FROM provider_usage").fetchone()[0])
+
+    def test_loopback_provider(self):
+        url, upstream, response = self.start_fixture()
+        response.read1.side_effect = [SSE, b""]
 
         def post(data, path="/v1/responses"):
             client = http.client.HTTPConnection(url.split("/")[2], timeout=5)
