@@ -18,6 +18,8 @@ import zeroshot_leaf
 
 class OvernightTest(unittest.TestCase):
     def setUp(self):
+        # An attended parent may be using Pi while these fixtures exercise overnight mode.
+        self.enterContext(patch.dict(os.environ, FACTORY_ZEROSHOT_MODEL=''))
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.addCleanup(os.chdir, Path.cwd())
@@ -116,6 +118,10 @@ pi worker
 pi acceptance
 pi code
 case "$DRIFT" in
+  boolean) sed 's/"sessions_used": 0/"sessions_used": false/' .factory/demo/state.json > changed
+           mv changed .factory/demo/state.json ;;
+  numeric) sed 's/"sessions_used": 0/"sessions_used": 0.0/' .factory/demo/state.json > changed
+           mv changed .factory/demo/state.json ;;
   state) sed 's/"phase": "3"/"phase": "4"/' .factory/demo/state.json > changed
          mv changed .factory/demo/state.json ;;
   scope) echo drift >> .factory/demo/agent-plan.md ;;
@@ -130,7 +136,7 @@ exit "$EXIT_CODE"
         with patch.object(zeroshot_leaf, 'configure', return_value={}), patch.dict(
                 os.environ, FACTORY_ZEROSHOT_MODEL='example', FACTORY_OVERNIGHT='0',
                 PATH=str(Path.cwd()) + os.pathsep + os.environ['PATH']):
-            for drift in ('state', 'scope', 'branch', 'head'):
+            for drift in ('boolean', 'numeric', 'state', 'scope', 'branch', 'head'):
                 for code in ('0', '9'):
                     with self.subTest(drift=drift, code=code):
                         self.check_run()
@@ -142,6 +148,45 @@ exit "$EXIT_CODE"
                         if drift == 'branch':
                             subprocess.run(['git', 'checkout', '-q', self.state['isolation']['branch']], check=True)
                             subprocess.run(['git', 'branch', '-d', 'other'], check=True)
+
+    def test_zeroshot_state_serialization(self):
+        pi = Path.cwd() / 'pi'
+        pi.write_text('#!/bin/sh\nexit 0\n')
+        pi.chmod(0o700)
+        zs = Path.cwd() / 'zeroshot'
+        zs.write_text(f'#!{sys.executable}\n' + """import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+if sys.argv[1] == 'template':
+    print('{}')
+else:
+    for role in ('worker', 'acceptance', 'code'):
+        subprocess.run(['pi', role], check=True)
+    state = Path('.factory/demo/state.json')
+    state.write_text(json.dumps(json.loads(state.read_text()), sort_keys=True, indent=2))
+    sys.exit(int(os.environ['EXIT_CODE']))
+""")
+        zs.chmod(0o700)
+        with patch.object(zeroshot_leaf, 'configure', return_value={}), patch.dict(
+                os.environ, FACTORY_ZEROSHOT_MODEL='example', FACTORY_OVERNIGHT='0',
+                PATH=str(Path.cwd()) + os.pathsep + os.environ['PATH']):
+            for code in ('0', '9'):
+                with self.subTest(code=code):
+                    self.check_run()
+                    os.environ['EXIT_CODE'] = code
+                    if code == '0':
+                        zeroshot_leaf.execute('demo', 'apply the approved fix')
+                    else:
+                        with self.assertRaises(subprocess.CalledProcessError) as raised:
+                            zeroshot_leaf.execute('demo', 'failed graph')
+                        self.assertEqual(raised.exception.returncode, 9)
+                    after = json.loads((self.run / 'state.json').read_text())
+                    self.assertEqual(after['budget']['leaves_used'], 3)
+                    after['budget']['leaves_used'] = 0
+                    self.assertEqual(after, self.state)
 
     def test_refuses_drift_and_reseal(self):
         (self.run / 'agent-plan.md').write_text('replacement')
