@@ -99,6 +99,8 @@ class Queue:
                 if job and task != job["task"]:
                     raise ValueError("id already used for another task")
                 if not job:
+                    if task in ("proof", "preflight") and re.fullmatch("[a-f0-9]{64}", key):
+                        raise ValueError("digest reserved for approved jobs")
                     if task in ("inspect", "implement"):
                         try:
                             content = approval(key).read_bytes()

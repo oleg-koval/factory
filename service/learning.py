@@ -13,10 +13,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from lessons import follow_ups
 
 
-def verified(db, approvals, run, number, cause):
-    row = (run / "receipts.md").read_text().splitlines()[number - 1].split("|")[-2]
-    fields = dict(part.strip().split("=", 1) for part in row.split(";") if "=" in part)
-    if fields.get("cohort") != "live" or fields.get("cause") != cause or fields.get("occurrence") != "1":
+def verified(db, approvals, run, fields):
+    if fields.get("cohort") != "live":
         return False
     match = re.fullmatch("job:([a-f0-9]{64})", fields.get("evidence", ""))
     if not match:
@@ -26,7 +24,10 @@ def verified(db, approvals, run, number, cause):
         "SELECT 1 FROM jobs WHERE id=? AND task='implement' AND state='failed'", (key,)
     ).fetchone():
         return False
-    raw = (approvals / (key + ".json")).read_bytes()
+    try:
+        raw = (approvals / (key + ".json")).read_bytes()
+    except FileNotFoundError:
+        return False
     if hashlib.sha256(raw).hexdigest() != key:
         return False
     spec = json.loads(raw)
@@ -37,20 +38,16 @@ def propose(case, runs, database, approvals):
     fields = ("cause", "mechanism", "prevention", "owner", "test_id", "path")
     if not all(isinstance(case.get(k), str) and case[k].strip() for k in fields):
         raise ValueError("incomplete lesson")
-    by_slug = {run.name: run for run in runs}
     with closing(sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True)) as db:
-        for item in follow_ups(by_slug.values()):
-            if item["cause"] != case["cause"]:
-                continue
-            sources = []
-            for ref in item["sources"]:
-                slug, line = ref.split(":")
-                if verified(db, approvals, by_slug[slug], int(line), item["cause"]):
-                    sources.append(ref)
-            if len(sources) >= 2:
+
+        def eligible(run, row):
+            return row["cause"] == case["cause"] and verified(db, approvals, run, row)
+
+        for item in follow_ups(runs, eligible=eligible):
+            if len(item["sources"]) >= 2:
                 return {
                     "status": "needs-review",
-                    "sources": sources,
+                    "sources": item["sources"],
                     "fixture": {"input": case["input"], "expected": case["expected"]},
                     "lesson": {k: case[k] for k in fields},
                 }

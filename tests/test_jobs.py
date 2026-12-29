@@ -56,6 +56,18 @@ class JobTests(unittest.TestCase):
             self.q.transition("two", "succeeded")
         self.assertEqual(self.q.request({"op": "get", "id": "two"})["state"], "succeeded")
 
+    def test_approval_names_reserved_without_breaking_legacy_replay(self):
+        key = "a" * 64
+        cmd = {"op": "submit", "id": key, "task": "proof"}
+        for task in ("proof", "preflight"):
+            with self.assertRaisesRegex(ValueError, "reserved"):
+                self.q.request(cmd | {"task": task})
+        with self.q.db:
+            self.q.db.execute("INSERT INTO jobs VALUES (?, 'proof', 'succeeded', 1, 2, 3)", (key,))
+        self.assertEqual(self.q.request(cmd)["state"], "succeeded")
+        self.assertEqual(self.q.request({"op": "get", "id": key})["state"], "succeeded")
+        self.assertEqual(self.q.request(cmd | {"id": key[:-1]})["state"], "queued")
+
     def test_missing_credential_does_not_consume_approval(self):
         manifest = self.home / "approval.json"
         manifest.write_text('{"action":"implement","model":"fixture","state":{},"agent-plan.md":"test"}')

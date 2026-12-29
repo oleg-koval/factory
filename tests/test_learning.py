@@ -60,6 +60,12 @@ class LearningTest(unittest.TestCase):
         self.assertFalse(learning.matches(draft, {"input": {}, "actual": {"review": True}}))
         self.assertTrue(learning.matches(draft, {"input": self.case["input"], "actual": {"review": True}}))
 
+    def test_smoke_before_live_does_not_hide_recurrence(self):
+        second = self.run_dir("two")
+        receipt = second / "receipts.md"
+        receipt.write_text(receipt.read_text().replace("cohort=live", "cohort=smoke", 1))
+        self.assertEqual(self.draft(second)["sources"], ["one:1", "two:2"])
+
     def test_duplicate_smoke_unrelated_or_unverified_jobs_do_not_count(self):
         for other in [
             self.first,

@@ -48,6 +48,8 @@ exit "$RC"
 
     def test_untrusted_arguments_never_connect(self):
         for command in [
+            ["submit", "a" * 64, "proof"],
+            ["submit", "0" * 64, "preflight"],
             ["submit", "id;ls", "proof"],
             ["get", "x\ny"],
             ["get", "-id"],
