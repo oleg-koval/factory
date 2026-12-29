@@ -19,7 +19,10 @@ START = {
         "--no-session", "--no-tools", "--no-extensions", "--no-mcp", "--no-skills",
         "--no-prompt-templates", "--no-themes", "--no-context-files", "--no-approve",
     ],
-    "claude": ["claude", "--safe-mode", "--strict-mcp-config", "--tools", "", "--setting-sources", ""],
+    "claude": [
+        "claude", "--model", "claude-opus-5-6", "--safe-mode", "--strict-mcp-config",
+        "--tools", "", "--setting-sources", "",
+    ],
 }
 
 

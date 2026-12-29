@@ -79,7 +79,7 @@ class SubscriptionTest(unittest.TestCase):
         for args, data, model, thinking in (
             (["pi"], PI, "gpt-6.2-sol", "medium"),
             (["pi", "astra"], PI, "gpt-6.3-astra", "high"),
-            (["claude"], CLAUDE, None, None),
+            (["claude"], CLAUDE, "claude-opus-5-6", None),
         ):
             self.run_cli.side_effect = [
                 subprocess.CompletedProcess([], 0, json.dumps(data)), subprocess.CompletedProcess([], 7),
@@ -93,9 +93,10 @@ class SubscriptionTest(unittest.TestCase):
             self.assertEqual(start.kwargs["cwd"], check.kwargs["cwd"])
             self.assertFalse(Path(start.kwargs["cwd"]).exists())
             command = start.args[0]
-            self.assertIn("--no-tools" if model else "--safe-mode", command)
-            if model:
-                self.assertEqual(command[command.index("--model") + 1], model)
+            self.assertIn("--no-tools" if args[0] == "pi" else "--safe-mode", command)
+            self.assertIn("--model", command)
+            self.assertEqual(command[command.index("--model") + 1], model)
+            if thinking:
                 self.assertEqual(command[command.index("--thinking") + 1], thinking)
 
 
