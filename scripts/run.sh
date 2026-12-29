@@ -165,17 +165,19 @@ while true; do
   [[ -n "$CHECKPOINT_PENDING" ]] && HUMAN=1
 
   LEAF_PROMPT=""
-  if [[ "$PHASE" == 4 && "$HUMAN" == 0 && -n "${FACTORY_ZEROSHOT_MODEL:-}" ]]; then
+  if [[ "$PHASE" == 4 && "$HUMAN" == 0 && -n "${FACTORY_ZEROSHOT_MODEL:-${FACTORY_PI_MODEL:-}}" ]]; then
     if [[ "${FACTORY_OVERNIGHT:-}" == 1 ]]; then
-      echo "run.sh: Zeroshot requires attended mode" >&2
+      echo "run.sh: Pi requires attended mode" >&2
       exit 2
     fi
-    LEAF_PROMPT=" For phase 4 step b only, replace the implementer with the following command in the approved worktree, preserving FACTORY_ZEROSHOT_MODEL and passing the same brief on stdin:
+    LEAF_PROMPT=" For phase 4 step b only, replace the implementer with the following command in the approved worktree, preserving the configured FACTORY_PI_MODEL or FACTORY_ZEROSHOT_MODEL and FACTORY_PI_BIN if supplied and passing the same brief on stdin:
 python3 '$SKILL_DIR/scripts/zeroshot_leaf.py' '$SLUG'
 Run no concurrent leaves. The helper charges and logs each Pi launch. Reload state without double charging. Stop on failure without fallback or retry. On success rerun tests, compare baseline and continue with b2. Keep all Factory reviews and gates."
   fi
   if [[ "$DRY_RUN" -eq 1 ]]; then
-    if [[ -n "$LEAF_PROMPT" ]]; then echo "implementer=zeroshot-pi"; fi
+    if [[ -n "$LEAF_PROMPT" ]]; then
+      python3 "$SKILL_DIR/scripts/zeroshot_leaf.py" "$SLUG" --route
+    fi
     echo "plan: phase=${PHASE} runner=${RUNNER} configured_model=default human=${HUMAN}"
     exit 0
   fi

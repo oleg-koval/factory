@@ -152,21 +152,35 @@ Built by [Oleg Koval](https://olegkoval.com/).
 
 ### Optional phase 4 implementation with Pi
 
-From a trusted, linked Factory worktree with a sealed version 2 local plan, install
-Zeroshot 19 and Pi on PATH and authenticate Pi with OpenAI. For one attended session
-at the phase 4 boundary, use your available model, for example
+In a trusted linked worktree with a sealed version 2 local plan, set
+`FACTORY_PI_MODEL` for automatic routing of attended step b. Use Pi 1.12 with
+OpenAI authentication and Zeroshot 19 for reviewed work. Preview the choice first.
 
 ```bash
-FACTORY_ZEROSHOT_MODEL=gpt-6.1-sol /absolute/factory/scripts/run.sh "$slug" --runner codex --max 1
+export FACTORY_PI_MODEL=gpt-6.1-sol
+/absolute/factory/scripts/run.sh "$slug" --runner codex --dry-run
+/absolute/factory/scripts/run.sh "$slug" --runner codex --max 1
 ```
 
-The existing Codex or Claude coordinator delegates step b to a Pi worker and two
-parallel Pi reviewers. Allow three leaves per attempt, up to three attempts, plus
-the ordinary Factory steps. Each launch consumes model usage. Pi retains its local
-extensions and runs with host permissions. Zeroshot keeps local history. Use only
-on trusted inputs. Preview plans and overnight execution are unsupported. On failure
-inspect the partial worktree and receipts before resuming. Unset the variable to
-use the usual implementer. Factory retains regression checks, commits and delivery.
+A light feature or refactor with only M1, explicit `risk: low` and no INV IDs uses
+one direct Pi launch. Other plans, including missing risk labels, use a Pi worker
+and two parallel reviewers via Zeroshot, up to three attempts. The original
+`FACTORY_ZEROSHOT_MODEL` takes precedence and forces review. Unset both variables
+for the usual implementer. Codex or Claude coordinates the session. Factory keeps
+regression checks, commits, budget accounting and delivery. Routing never retries
+a failed graph on the cheaper path. Inspect the worktree and receipts on failure.
+
+Set `FACTORY_PI_BIN` to an absolute path for a custom installation. Otherwise
+Factory checks `~/.pi/agent/bin/pi` before PATH and validates the CLI and OpenAI
+readiness before charging a leaf. A sandbox that denies Pi profile locks gets a
+private temporary profile without global extensions. Use a writable dedicated
+`PI_CODING_AGENT_DIR` if you require those extensions. The temporary profile uses
+an environment API key or the current OpenAI access token without refresh authority.
+Renew expired credentials outside the sandbox. Model network access and writable
+Zeroshot state are still required. Each launch consumes usage. Preview plans and
+overnight execution are unsupported.
+
+For recurring verified causes, see the [receipt analysis and regression workflow](references/improvement-pilot.md).
 
 ### Overnight steps (opt in)
 
