@@ -6,6 +6,33 @@ Use SSH to invoke the client. Never forward the socket to untrusted clients.
 
 For AgentOS setup and reviewed regression drafts, see [Agent access and learning](agents.md).
 
+## Review a task with your subscription
+
+Use your own Linux terminal as the trusted operator, outside the queue.
+Install Pi in `/opt/factory-tools` and Claude Code in `~/.local/bin`.
+Sign in through Pi's `/login openai` with ChatGPT or through Claude Code
+with a personal Pro or Max account. Install the launcher from a reviewed checkout.
+
+```sh
+install -Dm700 service/subscription.py "$HOME/.local/bin/factory-subscription"
+~/.local/bin/factory-subscription status
+~/.local/bin/factory-subscription pi
+# Or start native Claude Code
+~/.local/bin/factory-subscription claude
+```
+
+Choose one session and paste only a reviewed, sanitized milestone or diff.
+Review the response before using it. The launcher starts in a temporary
+directory with tools disabled. It sends no prompt and accepts no job input.
+Use a trusted account and host. This is an interactive client, not a sandbox.
+Keep custom provider settings and API keys out of this profile. Check your
+plan and disable extra usage before submitting anything. Login status cannot
+verify remaining quota or guarantee a zero bill.
+
+The worker still requires its own [provider policy](provider.md).
+Its `model_configured` flag excludes personal logins. Never copy login files
+to the service account or expose the launcher through the job socket.
+
 ## Usage
 
 On the host, run the following from the installed Factory directory.
