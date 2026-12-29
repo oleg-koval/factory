@@ -26,7 +26,7 @@ return its state and history. Changing the task for the same ID is rejected.
 
 Use a clean, trusted phase 4 linked checkout. Commit any required test fixtures
 first. Pass the original approved scope hash from outside the checkout.
-The pack contains the **entire reachable Git history**, plan documents and state.
+The pack contains the **entire reachable Git history**, plan documents, receipts and state.
 Keep it private. Do not pack secrets, untrusted forks, submodules or LFS dependencies.
 
 ```sh
@@ -57,10 +57,11 @@ host boundary before enabling model work. Inspect runs have no network.
 Jobs run the existing linked-worktree and scope checks. Implement runs only
 the phase 4 implementation helper. A successful job means that step exited
 successfully. Factory still owns regression proof, commits, review and delivery.
-Inspect the preserved `/var/lib/factory-jobs/work/ID/route` and `work/ID/work`
-as operator. Paths inside the private mount namespace refer to `/job`.
-To inspect changes use `sudo -u factory-jobs git --git-dir=/var/lib/factory-jobs/work/ID/repo.git/worktrees/work --work-tree=/var/lib/factory-jobs/work/ID/work diff HEAD`
-and check untracked files separately. Treat job artifacts as untrusted. Archive
+Treat all artifacts under `/var/lib/factory-jobs/work/ID` as untrusted.
+Review a copy in a disposable offline VM without credentials, mounting the job
+directory at `/job`. Inside the VM check `/job/route`, then use `git diff HEAD`
+and `git status --short` in `/job/work`. Never run Git against a job on the host.
+Repository configuration can execute helpers. Archive
 needed evidence and remove completed work directories manually to bound disk use.
 
 ## Install and roll back
@@ -82,8 +83,8 @@ sudo systemctl enable --now factory-jobs.socket
 ```
 
 The process has no capabilities. Systemd bounds the service to one CPU, 2 GiB
-and 128 tasks, with private temporary storage. The server limits checks to 60
-seconds and workspace jobs to 20 minutes. Bubblewrap mounts only the runtime,
+and 128 tasks, with private temporary storage. The server limits implement to 20
+minutes and proof, preflight and inspect to 60 seconds. Bubblewrap mounts only the runtime,
 one approval and bundle, and one writable job directory. Keep the queue on local
 disk. Check `journalctl -u factory-jobs.service` for outcomes. For rollback stop
 both units, disable the socket and restore the preceding release. Preserve

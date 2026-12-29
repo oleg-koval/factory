@@ -10,25 +10,31 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import overnight
 import scope_lock
+import worker
 
 
 def pack(slug, pin, out, model=None, brief=None):
     if not re.fullmatch("[a-z0-9][a-z0-9_-]{0,63}", slug):
         raise ValueError("invalid slug")
     run = Path.cwd() / ".factory" / slug
-    check = overnight.inspect_run(run, pin, minimum_leaves=1)
-    if check["status"] != "ready" or check["next"] != "4":
-        raise ValueError("requires an approved phase 4 worktree")
+    state = json.loads((run / "state.json").read_text())
+    _, check = worker.inspect_phase(run, state, pin)
+    worker.job_state(state, "/job/work", check["head"])
     if subprocess.check_output(["git", "status", "--porcelain"], env=overnight.clean_env()):
         raise ValueError("commit reviewed inputs first")
     spec = {
-        "state": json.loads((run / "state.json").read_text()),
+        "state": state,
         "action": "inspect",
         "head": check["head"],
         "scope_sha256": pin,
     }
     for name in ("agent-plan.md", "human-plan.md", "scope-lock.json"):
         spec[name] = (run / name).read_bytes().decode()
+    receipts = run / "receipts.md"
+    if receipts.is_symlink():
+        raise ValueError("redirected receipts")
+    if receipts.is_file():
+        spec["receipts.md"] = receipts.read_bytes().decode()
     if model or brief:
         if not model or not brief or not brief.strip():
             raise ValueError("provide both a model and a reviewed brief")

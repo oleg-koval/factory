@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import gate
 import overnight
 import scope_lock
 import zeroshot_leaf
@@ -43,22 +44,31 @@ def prepare(manifest, bundle):
     if (Path.cwd() / ".factory").exists() or (Path.cwd() / ".factory").is_symlink():
         raise ValueError("redirected run directory")
     run.mkdir(parents=True)
-    state["isolation"] = {
-        "mode": "worktree",
-        "branch": "job/" + slug,
-        "worktree": str(Path.cwd()),
-        "base_sha": head,
-    }
-    (run / "state.json").write_text(json.dumps(state))
+    (run / "state.json").write_bytes(job_state(state, str(Path.cwd()), head))
     for name in ("agent-plan.md", "human-plan.md", "scope-lock.json"):
         (run / name).write_text(manifest[name])
-    route = zeroshot_leaf.select_route(run, state)
-    check = overnight.inspect_run(
-        run, manifest["scope_sha256"], minimum_leaves=1 if route == "direct-pi" else 3
-    )
-    if check["status"] != "ready" or check["next"] != "4" or check["head"] != head:
-        raise ValueError("not ready for phase 4")
+    if "receipts.md" in manifest:
+        (run / "receipts.md").write_text(manifest["receipts.md"])
+    route, check = inspect_phase(run, state, manifest["scope_sha256"])
+    if check["head"] != head:
+        raise ValueError("unexpected head")
     return slug, route
+
+
+def job_state(state, worktree, head):
+    isolation = {"mode": "worktree", "branch": "job/" + state["slug"], "worktree": worktree, "base_sha": head}
+    raw = json.dumps(state | {"isolation": isolation}, ensure_ascii=False, separators=(",", ":")).encode()
+    if len(raw) > gate.STATE_MAX_BYTES:
+        raise ValueError("restored state too large")
+    return raw
+
+
+def inspect_phase(run, state, pin):
+    route = zeroshot_leaf.select_route(run, state)
+    check = overnight.inspect_run(run, pin, minimum_leaves=1 if route == "direct-pi" else 3)
+    if check["status"] != "ready" or check["next"] != "4":
+        raise ValueError("not ready for phase 4: " + check["reason"])
+    return route, check
 
 
 if __name__ == "__main__":

@@ -117,19 +117,38 @@ class JobTests(unittest.TestCase):
         }
         state["class"] = "feature"
         (run / "state.json").write_text(json.dumps(state))
+        (run / "receipts.md").write_text("M1 demo verified\n")
         out = self.home / "pack"
+        pin = scope_lock.digest(run / "scope-lock.json")
+        state["budget"]["leaves_max"] = 2
+        (run / "state.json").write_text(json.dumps(state | {"depth": "deep"}))
+        with self.assertRaises(ValueError):
+            pack.pack("demo", pin, out)
+        (run / "state.json").write_text(json.dumps(state))
         key = pack.pack("demo", scope_lock.digest(run / "scope-lock.json"), out)
         manifest = out / (key + ".json")
         bundle = out / (key + ".bundle")
         with patch.object(jobs, "approval", return_value=manifest):
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "approval mismatch"):
                 self.q.request({"op": "submit", "id": key, "task": "implement"})
+            original = manifest.read_bytes()
+            manifest.write_bytes(original + b" ")
+            with self.assertRaisesRegex(ValueError, "approval mismatch"):
+                self.q.request({"op": "submit", "id": key, "task": "inspect"})
+            manifest.write_bytes(original)
             self.q.request({"op": "submit", "id": key, "task": "inspect"})
         os.chdir(out)
         spec = json.loads(manifest.read_text())
         with self.assertRaises(ValueError):
             worker.prepare(spec | {"bundle_sha256": "wrong"}, bundle)
         self.assertEqual(worker.prepare(spec, bundle), ("demo", "direct-pi"))
+        self.assertEqual((run / "receipts.md").read_text(), "M1 demo verified\n")
+
+    def test_state_size_uses_utf8(self):
+        state = {"slug": "demo", "input": "é" * 1000}
+        self.assertLess(len(worker.job_state(state, "/job/work", "a" * 40)), 4096)
+        with self.assertRaisesRegex(ValueError, "too large"):
+            worker.job_state(state | {"input": "é" * 2100}, "/job/work", "a" * 40)
 
 
 if __name__ == "__main__":
