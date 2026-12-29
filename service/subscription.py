@@ -15,7 +15,7 @@ CHECK = {
 }
 START = {
     "pi": [
-        "pi", "--offline", "--provider", "openai", "--model", "gpt-6.1-sol",
+        "pi", "--offline", "--provider", "openai",
         "--no-session", "--no-tools", "--no-extensions", "--no-mcp", "--no-skills",
         "--no-prompt-templates", "--no-themes", "--no-context-files", "--no-approve",
     ],
@@ -60,8 +60,8 @@ def ready(client, home, cwd, env):
 
 
 def main(args):
-    if len(args) != 1 or args[0] not in ("status", *START):
-        print("usage: factory-subscription status|pi|claude", file=sys.stderr)
+    if args not in (["status"], ["pi"], ["pi", "astra"], ["claude"]):
+        print("usage: factory-subscription status|pi [astra]|claude", file=sys.stderr)
         return 2
     client = args[0]
     if client != "status" and not all(s.isatty() for s in (sys.stdin, sys.stdout, sys.stderr)):
@@ -82,7 +82,11 @@ def main(args):
         if not ready(client, home, cwd, env):
             print("Subscription unavailable. Check login and settings.", file=sys.stderr)
             return 1
-        return subprocess.run(START[client], cwd=cwd, env=env, check=False).returncode
+        command = START[client]
+        if client == "pi":
+            model, thinking = ("gpt-6.3-astra", "high") if len(args) == 2 else ("gpt-6.2-sol", "medium")
+            command = [*command, "--model", model, "--thinking", thinking]
+        return subprocess.run(command, cwd=cwd, env=env, check=False).returncode
 
 
 if __name__ == "__main__":

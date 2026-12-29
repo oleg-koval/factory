@@ -35,7 +35,9 @@ class SubscriptionTest(unittest.TestCase):
 
     def test_unattended_and_extra_args(self):
         self.assertEqual(sub.main(["pi"]), 1)
-        self.assertEqual(sub.main(["claude", "hidden"]), 2)
+        self.assertEqual(sub.main(["pi", "astra"]), 1)
+        for args in (["claude", "astra"], ["pi", "unknown"], ["pi", "astra", "hidden"]):
+            self.assertEqual(sub.main(args), 2)
         self.run_cli.assert_not_called()
 
     def test_reject_other_credentials(self):
@@ -74,11 +76,15 @@ class SubscriptionTest(unittest.TestCase):
     def test_attended_launch(self):
         for stream in (sys.stdin, sys.stdout, sys.stderr):
             stream.isatty = lambda: True
-        for client, data in (("pi", PI), ("claude", CLAUDE)):
+        for args, data, model, thinking in (
+            (["pi"], PI, "gpt-6.2-sol", "medium"),
+            (["pi", "astra"], PI, "gpt-6.3-astra", "high"),
+            (["claude"], CLAUDE, None, None),
+        ):
             self.run_cli.side_effect = [
                 subprocess.CompletedProcess([], 0, json.dumps(data)), subprocess.CompletedProcess([], 7),
             ]
-            self.assertEqual(sub.main([client]), 7)
+            self.assertEqual(sub.main(args), 7)
             check, start = self.run_cli.call_args_list[-2:]
             self.assertEqual(check.kwargs["stdin"], subprocess.DEVNULL)
             self.assertEqual(start.kwargs["env"], check.kwargs["env"])
@@ -86,7 +92,11 @@ class SubscriptionTest(unittest.TestCase):
             self.assertEqual(start.kwargs["env"]["HOME"], str(self.home))
             self.assertEqual(start.kwargs["cwd"], check.kwargs["cwd"])
             self.assertFalse(Path(start.kwargs["cwd"]).exists())
-            self.assertIn("--no-tools" if client == "pi" else "--safe-mode", start.args[0])
+            command = start.args[0]
+            self.assertIn("--no-tools" if model else "--safe-mode", command)
+            if model:
+                self.assertEqual(command[command.index("--model") + 1], model)
+                self.assertEqual(command[command.index("--thinking") + 1], thinking)
 
 
 if __name__ == "__main__":
