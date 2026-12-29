@@ -14,6 +14,9 @@ import overnight
 import scope_lock
 import zeroshot_leaf
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import provider
+
 
 def preflight():
     zeroshot_leaf.executable()
@@ -87,6 +90,7 @@ if __name__ == "__main__":
         Path("/job/route").write_text(route)
         if action == "implement":
             os.environ["FACTORY_PI_MODEL"] = spec["model"]
-            zeroshot_leaf.execute(slug, spec["brief"])
+            with provider.loopback("/relay.sock"):
+                zeroshot_leaf.execute(slug, spec["brief"])
     else:
         sys.exit("unknown job")

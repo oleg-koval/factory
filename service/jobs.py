@@ -11,17 +11,33 @@ import socketserver
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import threading
 import time
+from contextlib import ExitStack
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import provider
+import worker
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 
 
-def model_configured():
-    directory = os.environ.get("CREDENTIALS_DIRECTORY")
-    return bool(directory and (Path(directory) / "openai").is_file())
+def model_configured(db, model=None):
+    try:
+        _, policy = provider.credentials()
+        return (model is None or policy["model"] == model) and provider.available(db, policy)
+    except (OSError, KeyError, ValueError, RecursionError):
+        return False
+
+
+def approved_route(spec):
+    with tempfile.TemporaryDirectory() as folder:
+        run = Path(folder)
+        (run / "agent-plan.md").write_text(spec["agent-plan.md"])
+        return worker.zeroshot_leaf.select_route(run, spec["state"])
 
 
 class Queue:
@@ -40,6 +56,11 @@ class Queue:
                 id TEXT PRIMARY KEY, task TEXT NOT NULL, state TEXT NOT NULL,
                 created REAL NOT NULL, started REAL, ended REAL);
             CREATE UNIQUE INDEX IF NOT EXISTS one_active ON jobs(state) WHERE state='running';
+            CREATE TABLE IF NOT EXISTS provider_usage (
+                job_id TEXT NOT NULL, model TEXT NOT NULL, reserved_microusd INTEGER NOT NULL,
+                input_tokens INTEGER, output_tokens INTEGER, cost_microusd INTEGER,
+                anomaly INTEGER NOT NULL DEFAULT 0);
+            CREATE TABLE IF NOT EXISTS job_routes (job_id TEXT PRIMARY KEY, route TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS events (id TEXT, state TEXT, at REAL);
         """)
         with self.db:
@@ -64,7 +85,7 @@ class Queue:
             if data == {"op": "health"}:
                 return {
                     "limit": 1,
-                    "model_configured": model_configured(),
+                    "model_configured": model_configured(self.db),
                     "counts": dict(self.db.execute("SELECT state,count(*) FROM jobs GROUP BY state")),
                 }
             key = data.get("id")
@@ -83,13 +104,20 @@ class Queue:
                             content = approval(key).read_bytes()
                         except OSError as error:
                             raise ValueError("no registered approval") from error
+                        spec = json.loads(content)
                         if (
                             hashlib.sha256(content).hexdigest() != key
-                            or json.loads(content).get("action") != task
+                            or not isinstance(spec, dict)
+                            or spec.get("action") != task
                         ):
                             raise ValueError("approval mismatch")
-                    if task == "implement" and not model_configured():
-                        raise ValueError("model not configured")
+                        if task == "implement" and not model_configured(self.db, spec.get("model") or ""):
+                            raise ValueError("model not configured")
+                        if not isinstance(spec.get("state"), dict) or not isinstance(
+                            spec.get("agent-plan.md"), str
+                        ):
+                            raise ValueError("invalid approved plan")
+                        self.db.execute("INSERT INTO job_routes VALUES (?,?)", (key, approved_route(spec)))
                     now = time.time()
                     self.db.execute("INSERT INTO jobs VALUES (?,?,'queued',?,NULL,NULL)", (key, task, now))
                     self.db.execute("INSERT INTO events VALUES (?,'queued',?)", (key, now))
@@ -128,28 +156,32 @@ def approval(key):
 
 def execute(key, task):
     env = {"PATH": os.environ["PATH"], "HOME": "/tmp", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1"}
+    stack = ExitStack()
     try:
         if task == "proof":
             cmd = ["bash", ROOT / "proof/terminal-gate/run.sh"]
         elif task == "preflight":
             cmd = [sys.executable, "-B", ROOT / "service/worker.py", "preflight"]
         else:
+            relay = []
             if task == "implement":
-                credential = Path(os.environ["CREDENTIALS_DIRECTORY"]) / "openai"
-                if not credential.is_file():
+                content = approval(key).read_bytes()
+                if hashlib.sha256(content).hexdigest() != key:
                     return "blocked"
-                env["OPENAI_API_KEY"] = credential.read_text().strip()
-                if not env["OPENAI_API_KEY"]:
-                    return "blocked"
+                sock = Path(stack.enter_context(tempfile.TemporaryDirectory())) / "relay"
+                stack.enter_context(
+                    provider.relay(sock, key, Path.cwd() / "jobs.sqlite", json.loads(content)["model"])
+                )
+                env["OPENAI_API_KEY"] = "factory-sandbox"
+                relay = ["--ro-bind", sock, "/relay.sock"]
             work = Path.cwd() / "work" / key
             work.mkdir(parents=True, mode=0o700)
-            network = ["--share-net"] if task == "implement" else []
             cmd = [
                 "bwrap",
                 "--die-with-parent",
                 "--new-session",
                 "--unshare-all",
-                *network,
+                *relay,
                 "--ro-bind",
                 "/usr",
                 "/usr",
@@ -165,9 +197,6 @@ def execute(key, task):
                 "--ro-bind",
                 "/etc/ssl",
                 "/etc/ssl",
-                "--ro-bind",
-                "/etc/resolv.conf",
-                "/etc/resolv.conf",
                 "--dev",
                 "/dev",
                 "--proc",
@@ -211,8 +240,10 @@ def execute(key, task):
                 os.killpg(child.pid, signal.SIGKILL)
                 return "timeout"
         return "succeeded" if code == 0 else "failed"
-    except (OSError, KeyError, ValueError):
+    except (OSError, KeyError, ValueError, TypeError, RecursionError):
         return "blocked"
+    finally:
+        stack.close()
 
 
 class Handler(socketserver.StreamRequestHandler):
