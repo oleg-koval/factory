@@ -75,6 +75,7 @@ class OvernightTest(unittest.TestCase):
         with patch.dict(os.environ, FACTORY_ZEROSHOT_MODEL='pinned'):
             self.assertEqual(zeroshot_leaf.select_route(self.run, self.state), 'zeroshot-pi')
 
+    @patch.dict(os.environ, FACTORY_OVERNIGHT='0')
     def test_direct_pi(self):
         plan = self.run / 'agent-plan.md'
         plan.write_text(plan.read_text() + '  risk: low\n')
