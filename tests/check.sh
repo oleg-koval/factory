@@ -445,6 +445,8 @@ with tempfile.TemporaryDirectory() as d:
         "policy-conflict": "missing or ambiguous",
         "rules-offline": "effective branch rules unavailable",
         "rules-malformed": "effective branch rules unavailable",
+        "rules-null-type": "effective branch rules unavailable",
+        "rules-blank-context": "effective branch rules unavailable",
         "changed": "head mismatch",
         "changed-after-checks": "PR changed before the delivery verdict",
         "missing-cursor": "pagination did not advance",
