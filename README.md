@@ -150,6 +150,24 @@ Independent adoption, performance outcomes, and a complete cross-provider run ar
 
 Built by [Oleg Koval](https://olegkoval.com/).
 
+### Optional phase 4 implementation with Pi
+
+From a trusted, linked Factory worktree with a sealed version 2 local plan, install
+Zeroshot 19 and Pi on PATH and authenticate Pi with OpenAI. For one attended session
+at the phase 4 boundary, use your available model, for example
+
+```bash
+FACTORY_ZEROSHOT_MODEL=gpt-6.1-sol /absolute/factory/scripts/run.sh "$slug" --runner codex --max 1
+```
+
+The existing Codex or Claude coordinator delegates step b to a Pi worker and two
+parallel Pi reviewers. Allow three leaves per attempt, up to three attempts, plus
+the ordinary Factory steps. Each launch consumes model usage. Pi retains its local
+extensions and runs with host permissions. Zeroshot keeps local history. Use only
+on trusted inputs. Preview plans and overnight execution are unsupported. On failure
+inspect the partial worktree and receipts before resuming. Unset the variable to
+use the usual implementer. Factory retains regression checks, commits and delivery.
+
 ### Overnight steps (opt in)
 
 To try it safely first, follow the [worked example](docs/overnight-example.md).

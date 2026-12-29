@@ -164,7 +164,18 @@ while true; do
   CHECKPOINT_PENDING="$(py_get checkpoint_pending)"
   [[ -n "$CHECKPOINT_PENDING" ]] && HUMAN=1
 
+  LEAF_PROMPT=""
+  if [[ "$PHASE" == 4 && "$HUMAN" == 0 && -n "${FACTORY_ZEROSHOT_MODEL:-}" ]]; then
+    if [[ "${FACTORY_OVERNIGHT:-}" == 1 ]]; then
+      echo "run.sh: Zeroshot requires attended mode" >&2
+      exit 2
+    fi
+    LEAF_PROMPT=" For phase 4 step b only, replace the implementer with the following command in the approved worktree, preserving FACTORY_ZEROSHOT_MODEL and passing the same brief on stdin:
+python3 '$SKILL_DIR/scripts/zeroshot_leaf.py' '$SLUG'
+Run no concurrent leaves. The helper charges and logs each Pi launch. Reload state without double charging. Stop on failure without fallback or retry. On success rerun tests, compare baseline and continue with b2. Keep all Factory reviews and gates."
+  fi
   if [[ "$DRY_RUN" -eq 1 ]]; then
+    if [[ -n "$LEAF_PROMPT" ]]; then echo "implementer=zeroshot-pi"; fi
     echo "plan: phase=${PHASE} runner=${RUNNER} configured_model=default human=${HUMAN}"
     exit 0
   fi
@@ -201,10 +212,10 @@ while true; do
       python3 "$SKILL_DIR/scripts/charge.py" "$STATE_FILE" sessions
       PROMPT+=" Unattended local work only. Execute the next phase $PHASE. Before EACH leaf spawn, including retries, run python3 '$SKILL_DIR/scripts/charge.py' '$STATE_FILE' leaves. Only spawn on success. On refusal stop and report budget exhaustion. Reload state after every charge and never increment twice. Never publish, deploy, spend, send messages, request access or ask interactively. Record reversible defaults in receipts.md. For a required decision add a blocking open_questions entry including recommendation and consequence, preserve the last closed phase, then return. Never simulate approval or skip a gate."
     fi
-    codex exec -C "$PWD" ${EXTRA[@]+"${EXTRA[@]}"} "$PROMPT"
+    codex exec -C "$PWD" ${EXTRA[@]+"${EXTRA[@]}"} "$PROMPT$LEAF_PROMPT"
   else
     PROMPT="/factory resume ${SLUG} --driven. Complete exactly one phase, run its gate, update state, and stop."
-    claude -p "$PROMPT" ${EXTRA[@]+"${EXTRA[@]}"}
+    claude -p "$PROMPT$LEAF_PROMPT" ${EXTRA[@]+"${EXTRA[@]}"}
   fi
 
   if [[ "$RUNNER" == codex && "${FACTORY_OVERNIGHT:-}" == 1 ]]; then exit 0; fi

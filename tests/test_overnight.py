@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import charge
 import overnight
 import scope_lock
+import zeroshot_leaf
 
 
 class OvernightTest(unittest.TestCase):
@@ -42,6 +43,66 @@ class OvernightTest(unittest.TestCase):
     def check_run(self, step=False):
         (self.run / 'state.json').write_text(json.dumps(self.state))
         return overnight.execute('demo', self.pin, step)
+
+    def test_zeroshot_routing(self):
+        self.check_run()
+        for runner in ('claude', 'codex'):
+            stub = Path.cwd() / runner
+            stub.write_text('#!/bin/sh\necho "$@"\n')
+            stub.chmod(0o700)
+            for model in ('', 'example'):
+                self.check_run()
+                env = dict(os.environ, FACTORY_ZEROSHOT_MODEL=model, FACTORY_OVERNIGHT='0',
+                           PATH=str(Path.cwd()) + os.pathsep + os.environ['PATH'])
+                result = subprocess.run(['bash', ROOT / 'scripts/run.sh', 'demo', '--runner', runner,
+                                         '--max', '1'], env=env, text=True, capture_output=True, check=True)
+                self.assertEqual('zeroshot_leaf.py' in result.stdout, bool(model))
+
+    def test_zeroshot_refuses_unknown_template(self):
+        with self.assertRaisesRegex(ValueError, 'template'):
+            zeroshot_leaf.configure({'kind': 'loop', 'name': 'change_loop'}, 'example')
+
+    def test_zeroshot_leaf(self):
+        self.state['budget']['leaves_max'] = 3
+        self.check_run()
+        pi = Path.cwd() / 'pi'
+        pi.write_text('#!/bin/sh\necho called >> calls\n')
+        pi.chmod(0o700)
+        zs = Path.cwd() / 'zeroshot'
+        zs.write_text("""#!/bin/sh
+set -e
+if [ "$1" = template ]; then
+  echo '{"kind":"loop","name":"change_loop","steps":[
+    {"kind":"step","name":"worker"},{"kind":"verifier","name":"acceptance"},
+    {"kind":"verifier","name":"code"}]}'
+  exit
+fi
+grep -q '"maxIterations": 3' "$7" || exit 1
+pi worker
+pi acceptance &
+reviewer=$!
+pi code
+wait "$reviewer"
+if pi extra 2>/dev/null; then exit 1; fi
+""")
+        zs.chmod(0o700)
+        with patch.dict(os.environ, FACTORY_ZEROSHOT_MODEL='example', FACTORY_OVERNIGHT='0',
+                        PATH=str(Path.cwd()) + os.pathsep + os.environ['PATH']):
+            zeroshot_leaf.execute('demo', 'apply the approved fix')
+            self.assertEqual(Path('calls').read_text().splitlines(), ['called'] * 3)
+            self.assertEqual((self.run / 'receipts.md').read_text().count('zeroshot-pi'), 3)
+            self.state['budget']['leaves_used'] = 3
+            self.assertEqual(json.loads((self.run / 'state.json').read_text()), self.state)
+            with self.assertRaisesRegex(ValueError, 'budget'):
+                zeroshot_leaf.execute('demo', 'retry')
+            self.state['budget']['leaves_used'] = 0
+            self.check_run()
+            zs.write_text(zs.read_text().replace('pi worker', 'exit 9'))
+            with self.assertRaises(subprocess.CalledProcessError):
+                zeroshot_leaf.execute('demo', 'failed graph')
+            (self.run / 'agent-plan.md').write_text('drift')
+            with self.assertRaisesRegex(ValueError, 'scope'):
+                zeroshot_leaf.execute('demo', 'retry')
 
     def test_refuses_drift_and_reseal(self):
         (self.run / 'agent-plan.md').write_text('replacement')
