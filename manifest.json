@@ -1,0 +1,13 @@
+{
+  "before": "1fef7fd5c84c4556ce0736ebc70ab997077f0d94",
+  "after": "2fb35e811d5e22f02e393bf79d0e3d69f4383c1d",
+  "parts": [
+    {
+      "name": "Factory jobs Grafana",
+      "desktop_before": "desktop-before.png",
+      "desktop_after": "desktop-after.png",
+      "mobile_before": "mobile-before.png",
+      "mobile_after": "mobile-after.png"
+    }
+  ]
+}
