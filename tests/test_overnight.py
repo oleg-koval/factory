@@ -104,6 +104,45 @@ if pi extra 2>/dev/null; then exit 1; fi
             with self.assertRaisesRegex(ValueError, 'scope'):
                 zeroshot_leaf.execute('demo', 'retry')
 
+    def test_zeroshot_post_run_guards(self):
+        pi = Path.cwd() / 'pi'
+        pi.write_text('#!/bin/sh\nexit 0\n')
+        pi.chmod(0o700)
+        zs = Path.cwd() / 'zeroshot'
+        zs.write_text("""#!/bin/sh
+set -e
+if [ "$1" = template ]; then echo '{}'; exit; fi
+pi worker
+pi acceptance
+pi code
+case "$DRIFT" in
+  state) sed 's/"phase": "3"/"phase": "4"/' .factory/demo/state.json > changed
+         mv changed .factory/demo/state.json ;;
+  scope) echo drift >> .factory/demo/agent-plan.md ;;
+  branch) git checkout -qb other ;;
+  head) git -c user.name=Test -c user.email=test@example.com commit -qm drift --allow-empty ;;
+esac
+exit "$EXIT_CODE"
+""")
+        zs.chmod(0o700)
+        plan = self.run / 'agent-plan.md'
+        original = plan.read_text()
+        with patch.object(zeroshot_leaf, 'configure', return_value={}), patch.dict(
+                os.environ, FACTORY_ZEROSHOT_MODEL='example', FACTORY_OVERNIGHT='0',
+                PATH=str(Path.cwd()) + os.pathsep + os.environ['PATH']):
+            for drift in ('state', 'scope', 'branch', 'head'):
+                for code in ('0', '9'):
+                    with self.subTest(drift=drift, code=code):
+                        self.check_run()
+                        os.environ.update(DRIFT=drift, EXIT_CODE=code)
+                        with self.assertRaisesRegex(ValueError, 'changed during implementation'):
+                            zeroshot_leaf.execute('demo', 'apply the approved fix')
+                        if drift == 'scope':
+                            plan.write_text(original)
+                        if drift == 'branch':
+                            subprocess.run(['git', 'checkout', '-q', self.state['isolation']['branch']], check=True)
+                            subprocess.run(['git', 'branch', '-d', 'other'], check=True)
+
     def test_refuses_drift_and_reseal(self):
         (self.run / 'agent-plan.md').write_text('replacement')
         scope_lock.seal(self.run)

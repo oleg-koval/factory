@@ -73,17 +73,21 @@ def execute(slug, brief):
             cmd.extend(['--' + flag, path])
         env = overnight.clean_env()
         env['PATH'] = tmp + os.pathsep + env['PATH']
-        subprocess.run(cmd, env=env, check=True)
+        result = subprocess.run(cmd, env=env, check=False)
     after = json.loads(state.read_text())
     used = after['budget']['leaves_used']
-    if not before['budget']['leaves_used'] + 3 <= used <= before['budget']['leaves_max']:
+    initial = before['budget']['leaves_used']
+    if type(used) is not int or not initial <= used <= before['budget']['leaves_max']:
         raise ValueError('Unexpected Pi leaf accounting')
     before['budget']['leaves_used'] = used
     if (before != after or scope_lock.verify(run) or scope_lock.digest(run / 'scope-lock.json') != pin or
             subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True, env=env).strip() != check['head'] or
             subprocess.check_output(['git', 'branch', '--show-current'], text=True, env=env).strip()
             != before['isolation']['branch']):
-        raise ValueError('Factory state, scope or HEAD changed during implementation')
+        raise ValueError('Factory state, scope, branch or HEAD changed during implementation')
+    result.check_returncode()
+    if used - initial < 3:
+        raise ValueError('Missing Pi launches')
 
 
 if __name__ == '__main__':
