@@ -61,6 +61,7 @@ class SubscriptionTest(unittest.TestCase):
 
     def test_reject_settings(self):
         for client, name in (("pi", ".pi/agent/settings.json"), ("pi", ".pi/agent/models.json"),
+                             ("pi", ".pi/agent/SYSTEM.md"), ("pi", ".pi/agent/APPEND_SYSTEM.md"),
                              ("claude", ".claude/settings.json")):
             path = self.home / name
             path.parent.mkdir(parents=True, exist_ok=True)

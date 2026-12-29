@@ -28,7 +28,7 @@ def ready(client, home, cwd, env):
         # Keep custom endpoints, key helpers and alternate providers out of both runs.
         if client == "pi":
             agent = home / ".pi/agent"
-            if (agent / "models.json").exists():
+            if any((agent / name).exists() for name in ("models.json", "SYSTEM.md", "APPEND_SYSTEM.md")):
                 return False
             settings = agent / "settings.json"
             allowed = {"deviceId", "lastChangelogVersion", "theme"}
