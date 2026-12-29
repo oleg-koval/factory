@@ -1,0 +1,155 @@
+import json
+import os
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "service"))
+import jobs
+import pack
+import scope_lock
+import worker
+
+
+class JobTests(unittest.TestCase):
+    def setUp(self):
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.q = jobs.Queue(self.home)
+        self.addCleanup(self.close)
+
+    def close(self):
+        self.q.db.close()
+        self.q.lock.close()
+
+    def test_duplicates_conflicts_and_restart(self):
+        cmd = {"op": "submit", "task": "proof", "id": "one"}
+        with ThreadPoolExecutor(4) as pool:
+            list(pool.map(self.q.request, [cmd] * 8))
+        self.assertEqual(self.q.request({"op": "health"})["counts"], {"queued": 1})
+        for change in [
+            {"task": "preflight"},
+            {"id": "../else"},
+            {"task": "implement", "id": "missing"},
+            {"command": "foo"},
+            {"task": "shell"},
+        ]:
+            with self.assertRaises(ValueError):
+                self.q.request(cmd | change)
+        with self.assertRaises(BlockingIOError):
+            jobs.Queue(self.home)
+        self.q.request(cmd | {"id": "two"})
+        self.assertEqual(self.q.take(), ("one", "proof"))
+        with self.assertRaises(sqlite3.IntegrityError), self.q.db:
+            self.q.transition("two", "running")
+        self.close()
+        self.q = jobs.Queue(self.home)
+        history = self.q.request(cmd)["events"]
+        self.assertEqual([e["state"] for e in history], ["queued", "running", "interrupted"])
+        self.assertEqual(self.q.take(), ("two", "proof"))
+        with self.q.db:
+            self.q.transition("two", "succeeded")
+        self.assertEqual(self.q.request({"op": "get", "id": "two"})["state"], "succeeded")
+
+    def test_missing_credential_does_not_consume_approval(self):
+        manifest = self.home / "approval.json"
+        manifest.write_text('{"action":"implement"}')
+        key = scope_lock.digest(manifest)
+        request = {"op": "submit", "id": key, "task": "implement"}
+        with (
+            patch.object(jobs, "approval", return_value=manifest),
+            patch.dict(os.environ, CREDENTIALS_DIRECTORY=str(self.home)),
+        ):
+            with self.assertRaisesRegex(ValueError, "model not configured"):
+                self.q.request(request)
+            (self.home / "openai").write_text("fixture")
+            self.assertEqual(self.q.request(request)["state"], "queued")
+            self.assertTrue(self.q.request({"op": "health"})["model_configured"])
+
+    def test_registered_worktree(self):
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(self.home)
+        self.enterContext(patch.dict(os.environ, FACTORY_ZEROSHOT_MODEL=""))
+        subprocess.run(["git", "init", "-qb", "main"], check=True)
+        Path(".gitignore").write_text(".factory/\n")
+        subprocess.run(["git", "add", ".gitignore"], check=True)
+        subprocess.run(
+            [
+                "git",
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.com",
+                "commit",
+                "-qm",
+                "test: fixture",
+            ],
+            check=True,
+        )
+        subprocess.run(["git", "worktree", "add", "-qb", "pilot", "source"], check=True)
+        os.chdir("source")
+        run = Path(".factory/demo")
+        run.mkdir(parents=True)
+        plan = "M1: slice\n  risk: low\n  tracer: AC-1\n  checkpoint: target: none; demo: local\n"
+        (run / "human-plan.md").write_text("## Milestones\n" + plan + "Flag key: none\n")
+        (run / "agent-plan.md").write_text("## Invariants\nnone\n" + plan)
+        scope_lock.seal(run)
+        state = {
+            "slug": "demo",
+            "source": "text",
+            "input": "demo",
+            "depth": "light",
+            "phase": "3",
+            "next": "4",
+            "milestone": "M1",
+            "bindings_file": "roles.json",
+            "contract_version": 2,
+            "terminal": None,
+            "loops": {"reproduce": 0, "plan_equivalence": 0, "fixer": {}},
+            "milestones": [],
+            "isolation": {"mode": "worktree", "worktree": str(Path.cwd()), "branch": "pilot"},
+            "budget": {"sessions_used": 0, "sessions_max": 2, "leaves_used": 0, "leaves_max": 10},
+        }
+        state["class"] = "feature"
+        (run / "state.json").write_text(json.dumps(state))
+        (run / "receipts.md").write_text("M1 demo verified\n")
+        out = self.home / "pack"
+        pin = scope_lock.digest(run / "scope-lock.json")
+        state["budget"]["leaves_max"] = 2
+        (run / "state.json").write_text(json.dumps(state | {"depth": "deep"}))
+        with self.assertRaises(ValueError):
+            pack.pack("demo", pin, out)
+        (run / "state.json").write_text(json.dumps(state))
+        key = pack.pack("demo", scope_lock.digest(run / "scope-lock.json"), out)
+        manifest = out / (key + ".json")
+        bundle = out / (key + ".bundle")
+        with patch.object(jobs, "approval", return_value=manifest):
+            with self.assertRaisesRegex(ValueError, "approval mismatch"):
+                self.q.request({"op": "submit", "id": key, "task": "implement"})
+            original = manifest.read_bytes()
+            manifest.write_bytes(original + b" ")
+            with self.assertRaisesRegex(ValueError, "approval mismatch"):
+                self.q.request({"op": "submit", "id": key, "task": "inspect"})
+            manifest.write_bytes(original)
+            self.q.request({"op": "submit", "id": key, "task": "inspect"})
+        os.chdir(out)
+        spec = json.loads(manifest.read_text())
+        with self.assertRaises(ValueError):
+            worker.prepare(spec | {"bundle_sha256": "wrong"}, bundle)
+        self.assertEqual(worker.prepare(spec, bundle), ("demo", "direct-pi"))
+        self.assertEqual((run / "receipts.md").read_text(), "M1 demo verified\n")
+
+    def test_state_size_uses_utf8(self):
+        state = {"slug": "demo", "input": "é" * 1000}
+        self.assertLess(len(worker.job_state(state, "/job/work", "a" * 40)), 4096)
+        with self.assertRaisesRegex(ValueError, "too large"):
+            worker.job_state(state | {"input": "é" * 2100}, "/job/work", "a" * 40)
+
+
+if __name__ == "__main__":
+    unittest.main()
