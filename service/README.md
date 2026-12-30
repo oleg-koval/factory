@@ -232,7 +232,9 @@ It does not prove OS isolation or completion of external effects.
 ## One attended dashboard request on the owner's Mac
 
 Use a private Mac with the native Codex and Claude Code clients in
-~/.local/bin and Tailscale SSH access to fleet@fleet-i5. Install the matching
+~/.local/bin and Tailscale SSH access to fleet@fleet-i5. Use Codex CLI 0.180.0
+or a compatible release. The launcher checks for `--no-read-memories` and
+`--no-subagents` before login. Older CLIs without those options cannot run tasks. Install the matching
 Fleet console from #347 first. Check that app credits and extra usage are off.
 Install with `install -m700 service/owner_session.py ~/.local/bin/factory-session`.
 Keep i5 and the browser free of Mac credentials. No background agent is installed.

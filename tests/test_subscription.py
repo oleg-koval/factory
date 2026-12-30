@@ -126,6 +126,8 @@ class OwnerSessionTest(unittest.TestCase):
         def fake(cmd, **kw):
             self.assertNotIn("OPENAI_API_KEY",kw["env"])
             self.assertNotIn("ANTHROPIC_API_KEY",kw["env"])
+            if "--help" in cmd:
+                return subprocess.CompletedProcess(cmd,0,"--no-read-memories --no-subagents")
             if "login" in cmd:
                 return subprocess.CompletedProcess(cmd,0,"","Logged in using ChatGPT")
             if "auth" in cmd:
@@ -143,7 +145,7 @@ class OwnerSessionTest(unittest.TestCase):
         with patch.object(subprocess,"run",side_effect=fake):
             for model in owner.MODELS.values():
                 self.assertEqual(owner.invoke(model,"medium","private"),"answer")
-        with patch.object(subprocess,"run",return_value=subprocess.CompletedProcess([],0,"{}","")) as run:
+        with patch("builtins.print"), patch.object(subprocess,"run",return_value=subprocess.CompletedProcess([],0,"{}","")) as run:
             for model in owner.MODELS.values():
                 with self.assertRaises(ValueError):
                     owner.invoke(model,"medium","private")

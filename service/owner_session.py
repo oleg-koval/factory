@@ -57,6 +57,10 @@ def invoke(model, effort, prompt):
             answer = data["result"]
         else:
             cli = BIN / "codex"
+            help_text = run([cli, "exec", "--help"]).stdout
+            if any(flag not in help_text.split() for flag in ("--no-read-memories", "--no-subagents")):
+                print("Update Codex CLI to 0.180.0 or a compatible version before running this task.")
+                raise ValueError
             status = run([cli, "login", "status"])
             if (status.stdout + status.stderr).strip() != "Logged in using ChatGPT":
                 raise ValueError
