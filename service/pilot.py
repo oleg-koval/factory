@@ -1,4 +1,4 @@
-"""Opt-in local Pi documentation runs. No repository tools or provider logins."""
+"""Opt-in local Pi runs. No model tools or provider logins."""
 
 import hashlib
 import json
@@ -10,6 +10,8 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+
+import regression
 
 SOURCE = Path(__file__).with_name("README.md")
 ENABLED = Path("/etc/factory-jobs/local-docs.enabled")
@@ -60,10 +62,11 @@ def configure(home):
             "LANG": "C.UTF-8", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
 
 
-def generate(work, env, prompt, stop):
+def generate(work, env, prompt, stop, *, code=False):
     cmd = ["pi", "--provider", "factory-local", "--model", MODEL, "--no-tools", "--no-context-files",
            "--no-mcp", "--no-extensions", "--no-skills", "--no-session", "--no-prompt-templates",
            "--no-themes", "--thinking", "off", "--system-prompt",
+           "Return only the requested Python exception handler." if code else
            "Write one accurate plain English documentation paragraph, 1 or 2 sentences, under 400 characters. "
            "Return only prose. No Markdown, links, code, headings or quotes. Never include a secret. Never discuss costs, models, tokens or pricing. A separate verified note covers those topics.", "-p"]
     with subprocess.Popen(cmd, cwd=work, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -88,6 +91,8 @@ def generate(work, env, prompt, stop):
                 stop["kill"] = None
         if child.returncode:
             raise OSError("Pi failed")
+        if code:
+            return output.decode().strip()
         return validate(" ".join(output.decode().strip().replace("`", "").split()))
 
 
@@ -110,6 +115,23 @@ def run(q, key):
     try:
         if not ENABLED.is_file() or not stage(q, key, "Checkout"):
             return "blocked"
+        if key.startswith("code-"):
+            if not regression.ENABLED.is_file():
+                return "blocked"
+
+            def progress(name):
+                if not stage(q, key, name):
+                    raise ValueError("cancelled")
+
+            with tempfile.TemporaryDirectory() as tmp:
+                home = Path(tmp)
+                env = configure(home)
+                files = {path: (regression.ROOT / path).read_bytes() for path in regression.PINS}
+                handler, _ = regression.verify(
+                    files, lambda: generate(home, env, regression.PROMPT, stop, code=True), progress)
+                if not stage(q, key, "Verified", addition=handler, base=regression.PINS[regression.SOURCE]):
+                    return "blocked"
+                return "succeeded"
         original = SOURCE.read_bytes()
         source = original.decode()
         with tempfile.TemporaryDirectory() as tmp:
@@ -171,7 +193,9 @@ def control(q, data):
         if not ENABLED.is_file():
             raise ValueError("pilot disabled")
         row = q.db.execute("""SELECT p.id,p.base,p.addition FROM pilots p JOIN jobs j ON p.id=j.id
-            WHERE j.state='succeeded' AND p.stage='Verified' AND p.hold=0 ORDER BY j.rowid LIMIT 1""").fetchone()
+            WHERE j.state='succeeded' AND p.stage='Verified' AND p.hold=0
+            AND (p.id NOT GLOB 'code-*' OR ?) ORDER BY j.rowid LIMIT 1""",
+            (regression.ENABLED.is_file(),)).fetchone()
         if not row:
             return {}
         q.db.execute("UPDATE pilots SET stage='Publishing' WHERE id=?", (row["id"],))

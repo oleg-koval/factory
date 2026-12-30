@@ -52,6 +52,82 @@ class JobTests(unittest.TestCase):
         retry = self.q.request({"op": "retry", "number": 1, "id": "docs-" + "b" * 32})
         self.assertEqual(retry["state"], "queued")
 
+    def test_code_pilot(self):
+        import base64
+        import hashlib
+        import pilot
+        import publish_docs
+        import regression as r
+
+        # A tiny frozen repository keeps this regression valid after the real repair lands.
+        files = {
+            r.SOURCE: b"""import json
+def read_state(path):
+    try:
+        return json.loads(path.read_text())
+    except json.JSONDecodeError:
+        return ("corrupt", {})
+def read_progress(path):
+    try:
+        return json.loads(path.read_text())
+    except json.JSONDecodeError:
+        return ("corrupt", {})
+""",
+            r.TEST: b"""import runpy, tempfile, unittest
+from pathlib import Path
+API = runpy.run_path("scripts/status.py")
+class StatusTests(unittest.TestCase):
+    def test_valid(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "data"
+            p.write_text("{}")
+            self.assertEqual(API["read_state"](p), {})
+if __name__ == "__main__":
+    unittest.main()
+""",
+        }
+        self.enterContext(patch.object(r, "ROOT", self.home))
+        self.enterContext(patch.object(r, "PINS", {k: hashlib.sha256(v).hexdigest() for k,v in files.items()}))
+        for path, content in files.items():
+            (self.home / path).parent.mkdir()
+            (self.home / path).write_bytes(content)
+        self.enterContext(patch.object(pilot, "ENABLED", self.home / "owner"))
+        request = {"op": "submit-code", "id": "code-" + "a" * 32}
+        with self.assertRaises(ValueError):
+            self.q.request(request)
+        self.enterContext(patch.object(r, "ENABLED", self.home / "owner"))
+        with self.assertRaises(ValueError):
+            self.q.request(request | {"instruction": "unreviewed"})
+        self.q.request(request)
+        self.q.request(request)
+        with self.assertRaises(ValueError):
+            self.q.request(request | {"id": "code-" + "b" * 32})
+        key, _ = self.q.take()
+        with patch.object(pilot, "generate", return_value="except ValueError:"):
+            result = pilot.run(self.q, key)
+        self.assertEqual(result, "succeeded")
+        with self.q.db:
+            self.q.transition(key, result)
+        item = self.q.request({"op": "claim-docs"})
+        self.assertEqual(item["id"], key)
+        self.assertEqual((self.home / r.SOURCE).read_bytes(), files[r.SOURCE])
+        calls = [{"object":{"sha":"base"}}] + [
+            {"type":"file", "content":base64.b64encode(v).decode()} for v in files.values()]
+        for bad in ["except TypeError:", "except ValueError: exec('bad')"]:
+            with patch("publish_docs.github", side_effect=calls) as gh, self.assertRaises(ValueError):
+                publish_docs.publish(item | {"addition": bad})
+            self.assertEqual(gh.call_count, len(calls))
+        with patch("publish_docs.github", side_effect=calls) as gh, self.assertRaises(r.SourceChanged):
+            publish_docs.publish(item | {"base":"wrong"})
+        calls.extend([{"tree":{"sha":"parent"}}, {"sha":"tree"}, {"sha":"head"},
+                      {"total_commits":1,"files":[{"filename":r.SOURCE,"status":"modified","deletions":2},
+                                                  {"filename":r.TEST,"status":"modified","deletions":0}]},
+                      {}, {"draft":True,"head":{"sha":"head"},"number":123}])
+        with patch("publish_docs.github", side_effect=calls) as gh:
+            self.assertEqual(publish_docs.publish(item), 123)
+            self.assertTrue(gh.call_args.kwargs["draft"])
+            self.assertEqual([x["path"] for x in gh.call_args_list[-5].kwargs["tree"]], [r.SOURCE,r.TEST])
+
     def test_pilot(self):
         import pilot
         from publish_docs import publish
