@@ -54,6 +54,8 @@ Pi version and the Zeroshot graph without spending tokens. Proof runs the
 terminal gate examples. Each ID identifies one job forever. Repeated submissions
 return its state and history. Changing the task for the same ID is rejected.
 
+Preflight checks verify the Pi version and Zeroshot graph, while proof tests completion rules. These checks are independent; running one does not affect the other. Neither preflight nor proof calls a model.
+
 ### Register one approved milestone
 
 Use a clean, trusted phase 4 linked checkout. Commit any required test fixtures
