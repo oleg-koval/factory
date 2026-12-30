@@ -66,7 +66,9 @@ expose that port to the network. The shared i5 requires trusted local users.
 
 The Mac publisher command is python3 -IB publish_docs.py publish-one. Use
 an absolute interpreter and script path in launchd, with a 60-second
-StartInterval and no embedded credentials. Only the publisher uses the Mac
+StartInterval and no embedded credentials. Leave ProcessType at the launchd
+default. Background scheduling caused GitHub and Tailscale timeouts on the
+operator Mac. Verify an idle invocation exits successfully before enabling. Only the publisher uses the Mac
 login. Remove the LaunchAgent and disable factory-local-model.service when
 retiring the pilot. The instruction may be reflected in the public PR.
 

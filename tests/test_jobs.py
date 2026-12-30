@@ -128,6 +128,14 @@ if __name__ == "__main__":
             self.assertEqual(gh.call_count, len(calls))
         with patch("publish_docs.github", side_effect=calls) as gh, self.assertRaises(r.SourceChanged):
             publish_docs.publish(item | {"base":"wrong"})
+        for index in range(1, len(calls)):
+            changed = calls.copy()
+            changed[index] = {"type": "file", "content": base64.b64encode(b"changed").decode()}
+            with (patch("publish_docs.github", side_effect=changed) as gh,
+                  patch.object(r, "suite") as suite, self.assertRaises(r.SourceChanged)):
+                publish_docs.publish(item)
+            suite.assert_not_called()
+            self.assertTrue(all(len(call.args) == 1 for call in gh.call_args_list))
         calls.extend([{"tree":{"sha":"parent"}}, {"sha":"tree"}, {"sha":"head"},
                       {"total_commits":1,"files":[{"filename":r.SOURCE,"status":"modified","deletions":2},
                                                   {"filename":r.TEST,"status":"modified","deletions":0}]},
