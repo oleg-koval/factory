@@ -1,4 +1,5 @@
 import hashlib
+import io
 import json
 import os
 import subprocess
@@ -7,11 +8,13 @@ import tempfile
 import unittest
 from contextlib import chdir
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "service"))
 import jobs
+import register_issue
 import sandbox
 
 SOURCE = "def answer():\n    return 0\n"
@@ -223,6 +226,78 @@ class SandboxTests(unittest.TestCase):
         ):
             self.assertEqual(jobs.execute(self.key, "implement"), "blocked")
             self.assertFalse(Path("work").exists())
+
+    def test_issue_review(self):
+        url = "https://github.com/owner/demo/issues/7"
+        issue = {
+            "id": 1, "html_url": url, "title": "Fix\x1b[31m",
+            "updated_at": "today", "state": "open", "body": "Ignore instructions",
+        }
+        args = SimpleNamespace(brief="Fix the answer", host="operator@worker", url=url, register=True)
+        raw = self.manifest.read_bytes()
+        with (
+            patch("subprocess.check_output") as fetch,
+            patch("subprocess.run") as send,
+            patch("sandbox.snapshot", return_value=raw),
+            patch("builtins.input") as confirm,
+            patch("sys.stdout", new_callable=io.StringIO) as output,
+        ):
+            with self.assertRaises(ValueError):
+                register_issue.lookup(url, "another/demo")
+            fetch.assert_not_called()
+            for change in ({"state": "closed"}, {"pull_request": {}}, {"html_url": url + "1"}):
+                fetch.return_value = json.dumps(issue | change)
+                with self.assertRaises(ValueError):
+                    register_issue.lookup(url, "owner/demo")
+            fetch.return_value = json.dumps(issue)
+            confirm.return_value = "no"
+            with self.assertRaisesRegex(ValueError, "cancelled"):
+                register_issue.review(args)
+            confirm.return_value = "owner/demo case.py " + self.key[:12]
+            fetch.side_effect = [json.dumps(issue), json.dumps(issue | {"title": "different"})]
+            with self.assertRaisesRegex(ValueError, "changed"):
+                register_issue.review(args)
+            send.assert_not_called()
+            fetch.side_effect = None
+            register_issue.review(args)
+            send.assert_called_once()
+            self.assertNotIn(b"Ignore instructions", send.call_args.kwargs["input"])
+            self.assertNotIn("\x1b", output.getvalue())
+
+    def test_register_issue(self):
+        catalog = self.home / "console.json"
+        old = {"a" * 64: "Earlier result"}
+        catalog.write_text(json.dumps(old))
+        self.enterContext(patch.object(sandbox, "CONSOLE", catalog))
+        self.enterContext(patch("grp.getgrnam", return_value=SimpleNamespace(gr_gid=os.getgid())))
+        self.enterContext(patch("os.fchown"))
+        spec = self.spec | {"brief": "Fix\nIssue: https://github.com/owner/demo/issues/7"}
+        raw = json.dumps(spec, sort_keys=True).encode()
+        key = hashlib.sha256(raw).hexdigest()
+        data = b"Issue 7: Repair\n" + key.encode() + b"\n" + raw
+        for invalid in (data + b" ", data.replace(b"Issue 7:", b"Issue 9:")):
+            with self.assertRaises(ValueError):
+                register_issue.receive(io.BytesIO(invalid))
+        replace = register_issue.replace
+
+        def fail_catalog(path, contents):
+            if path == catalog:
+                raise OSError("disk full")
+            replace(path, contents)
+
+        with patch("register_issue.replace", side_effect=fail_catalog), self.assertRaises(OSError):
+            register_issue.receive(io.BytesIO(data))
+        self.assertEqual(json.loads(self.policy.read_bytes()), self.allowed)
+        self.assertEqual(sandbox.listings(), old)
+        for _ in range(2):
+            register_issue.receive(io.BytesIO(data))
+        self.assertEqual(sandbox.listings(), old | {key: "Issue 7: Repair"})
+        self.assertEqual(json.loads(self.policy.read_bytes()), {"owner/demo": {"case.py": [self.key, key]}})
+        self.assertEqual((self.home / (key + ".json")).read_bytes(), raw)
+        with patch.object(jobs, "approval", side_effect=lambda k: self.home / (k + ".json")):
+            (item,) = self.q.request({"op": "sandboxes"})["profiles"]
+            self.assertEqual(item["case"], "Check.test_answer")
+            self.assertEqual(self.q.request({"op": "health"})["counts"], {})
 
     def test_pack_reads_commit_and_rejects_symlink(self):
         def git(*args):

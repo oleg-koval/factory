@@ -100,6 +100,10 @@ def listings():
         entries = json.loads(CONSOLE.read_bytes())
     except FileNotFoundError:
         return {}
+    return validate_catalog(entries)
+
+
+def validate_catalog(entries):
     if not isinstance(entries, dict) or len(entries) > 32:
         raise ValueError("invalid console catalog")
     for key, title in entries.items():
@@ -343,7 +347,7 @@ def run(spec, key):
     return "succeeded"
 
 
-def pack(args):
+def snapshot(args):
     def git(*cmd):
         return subprocess.check_output(["git", *cmd], timeout=15).decode()
 
@@ -379,6 +383,12 @@ def pack(args):
     raw = json.dumps(spec, sort_keys=True).encode()
     if len(raw) > MAX_BYTES:
         raise ValueError("snapshot exceeds 512 KiB")
+    return raw
+
+
+def pack(args):
+    raw = snapshot(args)
+    spec = json.loads(raw)
     key = hashlib.sha256(raw).hexdigest()
     args.out.mkdir(mode=0o700)
     (args.out / (key + ".json")).write_bytes(raw)
@@ -386,13 +396,17 @@ def pack(args):
     return key
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("out", type=Path)
+def add_scope(parser):
     for name in ("target", "test", "case", "brief"):
         parser.add_argument("--" + name, required=True)
     for name in ("first", "last"):
         parser.add_argument("--" + name, type=int, required=True)
     parser.add_argument("--include", action="append", default=[])
     parser.add_argument("--test-commit")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("out", type=Path)
+    add_scope(parser)
     print(pack(parser.parse_args()))
