@@ -115,6 +115,7 @@ class OwnerSessionTest(unittest.TestCase):
             self.assertEqual([call.args[:2] for call in run.call_args_list],
                              [("gpt-6.3-astra","high"),("claude-opus-5-6","high")])
             self.assertIn("proposal",run.call_args.args[2])
+            self.assertIn("Investigate",run.call_args.args[2])
         for bad in ({"model":"local"},{"effort":"max"},{"goal":"Fix"}):
             with self.assertRaises((KeyError,ValueError)):
                 owner.select(task | bad)
