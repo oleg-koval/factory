@@ -164,7 +164,10 @@ class Queue:
             history = self.db.execute("SELECT state,at FROM events WHERE id=? ORDER BY rowid", (key,))
             info = dict(job, events=[dict(row) for row in history])
             if job["task"] == "pilot":
-                info["number"] = self.db.execute("SELECT rowid FROM jobs WHERE id=?", (key,)).fetchone()[0]
+                publication = self.db.execute("""SELECT j.rowid AS number,p.stage,p.hold,p.pr
+                    FROM jobs j JOIN pilots p ON p.id=j.id WHERE j.id=?""",(key,)).fetchone()
+                info.update(publication)
+                info["hold"] = bool(info["hold"])
             return info
 
     def take(self):

@@ -48,7 +48,9 @@ class JobTests(unittest.TestCase):
         self.assertEqual(outcome,"succeeded")
         with self.q.db:
             self.q.transition(key,outcome)
+        get = {"op":"get","id":key}
         self.q.request({"op":"pause","number":1})
+        self.assertTrue(self.q.request(get)["hold"])
         self.assertFalse(self.q.request({"op":"claim-docs"}))
         self.q.request({"op":"resume","number":1})
         with ThreadPoolExecutor(4) as pool:
@@ -65,7 +67,10 @@ class JobTests(unittest.TestCase):
         with patch("publish_docs.github",side_effect=calls) as gh:
             self.assertEqual(publish(item),123)
             self.assertTrue(gh.call_args.kwargs["draft"])
+        self.assertEqual(self.q.request(get)["stage"],"Publishing")
         self.q.request({"op":"published","id":key,"pr":123})
+        self.assertEqual(self.q.request(get)["pr"],123)
+        self.assertNotIn("instruction",self.q.request(get))
         self.assertFalse(self.q.request({"op":"claim-docs"}))
         with self.assertRaises(ValueError):
             pilot.apply(pilot.SOURCE.read_text(),"Proof runs terminal gate examples, consuming tokens.")
