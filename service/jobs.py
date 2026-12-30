@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import provider
 import pilot
 import regression
+import sandbox
 import worker
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -152,13 +153,18 @@ class Queue:
                             or spec.get("action") != task
                         ):
                             raise ValueError("approval mismatch")
-                        if task == "implement" and not model_configured(self.db, spec.get("model") or ""):
-                            raise ValueError("model not configured")
-                        if not isinstance(spec.get("state"), dict) or not isinstance(
-                            spec.get("agent-plan.md"), str
-                        ):
-                            raise ValueError("invalid approved plan")
-                        self.db.execute("INSERT INTO job_routes VALUES (?,?)", (key, approved_route(spec)))
+                        if "runner" in spec:
+                            sandbox.authorize(spec, key)
+                            route = "direct-pi"
+                        else:
+                            if task == "implement" and not model_configured(self.db, spec.get("model") or ""):
+                                raise ValueError("model not configured")
+                            if not isinstance(spec.get("state"), dict) or not isinstance(
+                                spec.get("agent-plan.md"), str
+                            ):
+                                raise ValueError("invalid approved plan")
+                            route = approved_route(spec)
+                        self.db.execute("INSERT INTO job_routes VALUES (?,?)", (key, route))
                     now = time.time()
                     self.db.execute("INSERT INTO jobs VALUES (?,?,'queued',?,NULL,NULL)", (key, task, now))
                     self.db.execute("INSERT INTO events VALUES (?,'queued',?)", (key, now))
@@ -220,9 +226,12 @@ def execute(key, task):
                 content = approval(key).read_bytes()
                 if hashlib.sha256(content).hexdigest() != key:
                     return "blocked"
+                spec = json.loads(content)
+                if "runner" in spec:
+                    return sandbox.run(spec, key)
                 sock = Path(stack.enter_context(tempfile.TemporaryDirectory())) / "relay"
                 stack.enter_context(
-                    provider.relay(sock, key, Path.cwd() / "jobs.sqlite", json.loads(content)["model"])
+                    provider.relay(sock, key, Path.cwd() / "jobs.sqlite", spec["model"])
                 )
                 env["OPENAI_API_KEY"] = "factory-sandbox"
                 relay = ["--ro-bind", sock, "/relay.sock"]
@@ -292,6 +301,8 @@ def execute(key, task):
                 os.killpg(child.pid, signal.SIGKILL)
                 return "timeout"
         return "succeeded" if code == 0 else "failed"
+    except subprocess.TimeoutExpired:
+        return "timeout"
     except (OSError, KeyError, ValueError, TypeError, RecursionError):
         return "blocked"
     finally:
