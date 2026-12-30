@@ -12,6 +12,11 @@ from pathlib import Path
 ROOT = Path("/etc/factory-jobs/investigation")
 REPO = "oleg-koval/factory"
 FILES = ("assistant.py", "jobs.py", "metrics.py", "pilot.py", "sandbox.py")
+GOOSE = "oleg-koval/goose-owner"
+PROFILES = {
+    REPO: tuple("service/" + name for name in FILES),
+    GOOSE: ("git-receipt", "control/control.py"),
+}
 LIMIT = 128 * 1024
 OWNER = 0
 
@@ -20,28 +25,29 @@ def digest(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
-def export(out):
+def export(out, repo=REPO):
     def git(*args):
         return subprocess.check_output(["git", "--no-replace-objects", *args], timeout=15)
 
     if git("remote", "get-url", "origin").decode().strip() not in (
-        f"git@github.com:{REPO}.git", f"https://github.com/{REPO}.git"
+        f"git@github.com:{repo}.git", f"https://github.com/{repo}.git"
     ):
-        raise ValueError("use a verified Factory checkout")
+        raise ValueError("use a verified checkout for the selected repository")
     revision = git("rev-parse", "--verify", "HEAD^{commit}").decode().strip()
     out.mkdir(mode=0o700)
-    (out / "service").mkdir()
+
     hashes = {}
-    for name in FILES:
-        path = "service/" + name
+    for path in PROFILES[repo]:
+        (out / path).parent.mkdir(exist_ok=True)
         entry = git("ls-tree", "-l", revision, "--", path).decode().split()
-        if len(entry) != 5 or entry[:2] != ["100644", "blob"] or entry[4] != path or int(entry[3]) > LIMIT:
+        if (len(entry) != 5 or entry[0] not in ("100644", "100755")
+                or entry[1] != "blob" or entry[4] != path or int(entry[3]) > LIMIT):
             raise ValueError("expected bounded regular source file")
         raw = git("cat-file", "blob", entry[2])
         raw.decode()
         (out / path).write_bytes(raw)
         hashes[path] = digest(raw)
-    (out / "manifest.json").write_text(json.dumps({"revision": revision, "files": hashes}, sort_keys=True))
+    (out / "manifest.json").write_text(json.dumps({"repo": repo, "revision": revision, "files": hashes}, sort_keys=True))
 
 
 def read(path):
@@ -52,38 +58,42 @@ def read(path):
         return stream.read(LIMIT + 1)
 
 
-def checkout():
+def checkout(repo=REPO):
     try:
-        for directory in (ROOT, ROOT / "service"):
+        paths = PROFILES[repo]
+        root = ROOT if repo == REPO else ROOT.with_name("investigation-goose-owner")
+        for directory in {(root / path).parent for path in paths} | {root}:
             info = directory.lstat()
             if info.st_uid != OWNER or not stat.S_ISDIR(info.st_mode) or info.st_mode & 0o222:
                 raise ValueError
-        raw = read(ROOT / "manifest.json")
+        raw = read(root / "manifest.json")
         manifest = json.loads(raw)
+        if not isinstance(manifest, dict) or manifest.get("repo", REPO) != repo:
+            raise ValueError
         revision = manifest["revision"]
         hashes = manifest["files"]
-        if not re.fullmatch("[a-f0-9]{40}", revision) or set(hashes) != {"service/" + n for n in FILES}:
+        if not re.fullmatch("[a-f0-9]{40}", revision) or not isinstance(hashes, dict) or set(hashes) != set(paths):
             raise ValueError
         files = {}
         for path, expected in hashes.items():
-            source = read(ROOT / path)
+            source = read(root / path)
             if digest(source) != expected or b"\0" in source:
                 raise ValueError
             files[path] = source.decode()
-        return {"repo": REPO, "revision": revision, "files": sorted(files), "token": digest(raw)[:32]}, files
+        return {"repo": repo, "revision": revision, "files": sorted(files), "token": digest(raw)[:32]}, files
     except (OSError, KeyError, TypeError, RecursionError, ValueError) as error:
         raise ValueError("checkout unavailable") from error
 
 
-def profile():
+def profile(repo=REPO):
     try:
-        return checkout()[0]
+        return checkout(repo)[0]
     except ValueError:
         return {}
 
 
 def evidence(data):
-    profile, files = checkout()
+    profile, files = checkout(data["project"])
     if data["source"] != profile["token"]:
         raise ValueError("checkout changed")
     terms = set(re.findall(r"[a-z0-9]{3,}", data["brief"].lower())) - {
@@ -115,4 +125,6 @@ def evidence(data):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
-    export(parser.parse_args().out)
+    parser.add_argument("--repo", choices=PROFILES, default=REPO)
+    args = parser.parse_args()
+    export(args.out, args.repo)

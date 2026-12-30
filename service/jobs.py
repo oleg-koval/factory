@@ -327,8 +327,10 @@ class Handler(socketserver.StreamRequestHandler):
 
     def handle(self):
         try:
-            line = self.rfile.readline(16385)
-            if len(line) > 16384 or not line.endswith(b"\n"):
+            # JSON can escape each of 4,000 Unicode characters as a surrogate pair.
+            limit = 48 * 1024
+            line = self.rfile.readline(limit + 1)
+            if len(line) > limit or not line.endswith(b"\n"):
                 raise ValueError("expected one bounded JSON line")
             response = self.server.jobs.request(json.loads(line))
         except (TypeError, ValueError, RecursionError, TimeoutError):

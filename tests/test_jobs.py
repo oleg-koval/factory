@@ -28,6 +28,50 @@ class JobTests(unittest.TestCase):
         self.q.db.close()
         self.q.lock.close()
 
+    def test_issue_socket_limit(self):
+        from io import BytesIO
+        from types import SimpleNamespace
+
+        self.enterContext(patch.object(jobs.assistant, "ENABLED", self.home / "owner"))
+        data = {"op":"describe", "nonce":"c"*32, "brief":"🚀"*4000, "project":"a/b",
+                "goal":"Plan", "seconds":60}
+        def submit(line):
+            handler = SimpleNamespace(server=SimpleNamespace(jobs=self.q), rfile=BytesIO(line), wfile=BytesIO())
+            jobs.Handler.handle(handler)
+            return json.loads(handler.wfile.getvalue())
+        line = json.dumps(data).encode() + b"\n"
+        self.assertIn("error", submit(b" "*49152 + line))
+        self.assertEqual(submit(line)["state"], "queued")
+
+    def test_issue_sources(self):
+        import investigation as inv
+
+        self.enterContext(patch.object(inv, "ROOT", self.home / "investigation"))
+        self.enterContext(patch.object(inv, "OWNER", os.getuid()))
+        self.enterContext(patch.object(jobs.assistant, "ENABLED", self.home / "owner"))
+        root = self.home / "investigation-goose-owner"
+        (root / "control").mkdir(parents=True)
+        hashes = {}
+        for path in inv.PROFILES[inv.GOOSE]:
+            (root / path).write_text("runtime")
+            hashes[path] = inv.digest(b"runtime")
+        manifest = {"repo": inv.GOOSE, "revision": "a"*40, "files": hashes}
+        (root / "manifest.json").write_text(json.dumps(manifest))
+        for path in [*root.rglob("*"), root]:
+            path.chmod(0o500 if path.is_dir() else 0o400)
+            self.addCleanup(path.chmod, 0o700)
+        profile = self.q.request({"op":"investigation", "repo":inv.GOOSE})
+        self.assertEqual(profile["files"], sorted(hashes))
+        for goal in ("Plan", "Review", "Investigate"):
+            data = {"op":"describe", "nonce":str(len(goal) % 10)*32, "brief":"runtime", "project":inv.GOOSE,
+                    "goal":goal, "seconds":60, "source":profile["token"]}
+            with self.assertRaises(ValueError):
+                self.q.request(data | {"project":inv.REPO})
+            self.assertEqual(self.q.request(data)["state"], "queued")
+            self.assertIn("git-receipt:1-1", inv.evidence(data))
+        with self.assertRaises(ValueError):
+            self.q.request({"op":"investigation", "repo":"other/repo"})
+
     def test_investigation_checkout(self):
         import investigation
 
@@ -63,7 +107,7 @@ class JobTests(unittest.TestCase):
         self.assertEqual(profile["revision"], git("rev-parse","HEAD").decode().strip())
         data = {"op":"describe", "nonce":"a"*32, "brief":"queue_limit", "project":investigation.REPO,
                 "goal":"Investigate", "seconds":60, "source":profile["token"]}
-        for change in ({"goal":"Plan"}, {"project":"owner/other"}, {"path":"../other"}, {"source":"0"*32}):
+        for change in ({"brief":"a"*4001}, {"goal":"Fix"}, {"project":"owner/other"}, {"path":"../other"}, {"source":"0"*32}):
             with self.assertRaises(ValueError):
                 self.q.request(data | change)
         result = self.q.request(data)

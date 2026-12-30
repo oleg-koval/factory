@@ -14,7 +14,7 @@ Install assistant.py and investigation.py beside jobs.py and the local Pi runtim
 the root-owned /etc/factory-jobs/local-answers.enabled flag. Removing the
 flag blocks new and queued work. In-flight generation is time bounded.
 The console submits a plan, review or investigation with a 60, 180 or 300
-second inference limit. Project is a label by default. Pi uses local Qwen with
+second inference limit and up to 4,000 characters. Project is a label by default. Pi uses local Qwen with
 tools disabled in a temporary directory. No publication occurs.
 Requests and answers persist in the private SQLite ledger. Keep secrets out.
 The trusted socket can retrieve successful answers by job number. Job history
@@ -36,7 +36,13 @@ disable. A changed or missing profile blocks queued investigations and
 withholds in-flight results. Removal does not interrupt inference or erase
 earlier answers. No network fetch takes place on i5.
 
-Only Investigate can opt in. Each job verifies the pinned checkout and
+For oleg-koval/goose-owner, run the same trusted exporter by absolute path
+from that verified checkout with `--repo oleg-koval/goose-owner`. Install at
+/etc/factory-jobs/investigation-goose-owner with the same permissions.
+Only git-receipt and control/control.py are exported as data. Each profile
+can be removed independently. Old Factory manifests remain supported.
+
+Plan, Review and Investigate can opt in. Each job verifies the pinned checkout and
 selects up to four 14-line blocks by keyword overlap within 5200 bytes.
 Tool-free Pi receives just those excerpts and the question in an empty
 workspace. Source text is untrusted. Answers may quote it and are retained
@@ -85,7 +91,7 @@ python3 service/client.py submit runtime-1 preflight
 ```
 
 The protocol is one newline-terminated JSON object per connection, at most
-16384 bytes. For example, `{"op":"submit","id":"check-1","task":"proof"}`.
+49152 bytes. For example, `{"op":"submit","id":"check-1","task":"proof"}`.
 Health reports counts, concurrency and provider readiness. Preflight checks
 Pi version and the Zeroshot graph without spending tokens. Proof runs the
 terminal gate examples. Each ID identifies one job forever. Repeated submissions
