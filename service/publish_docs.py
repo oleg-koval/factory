@@ -10,6 +10,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pilot
+import regression
+from regression import SourceChanged
 
 REPO = "oleg-koval/factory"
 REMOTE = ["tailscale", "ssh", "fleet@fleet-i5", "python3 -IB /opt/factory-jobs/service/publish_docs.py bridge"]
@@ -46,32 +48,60 @@ def github(path, method="GET", **body):
     return json.loads(subprocess.check_output(cmd, timeout=40, input=json.dumps(body).encode() if body else b""))
 
 
-class SourceChanged(ValueError):
-    """The reviewed file changed before the first GitHub write."""
+def code_commit(base, item, title):
+    files = {}
+    for path in regression.PINS:
+        file = github(f"contents/{path}?ref={base}")
+        if file["type"] != "file":
+            raise SourceChanged
+        files[path] = base64.b64decode(file["content"])
+    if item["base"] != regression.PINS[regression.SOURCE]:
+        raise SourceChanged
+    _, edits = regression.verify(files, lambda: item["addition"], lambda stage: None)
+    parent = github("git/commits/" + base)
+    tree = github("git/trees", "POST", base_tree=parent["tree"]["sha"], tree=[
+        {"path": path, "mode": "100644" if path == regression.TEST else "100755",
+         "type": "blob", "content": content} for path, content in edits.items()])
+    commit = github("git/commits", "POST", message=title, tree=tree["sha"], parents=[base])["sha"]
+    diff = github(f"compare/{base}...{commit}")
+    if diff["total_commits"] != 1 or len(diff["files"]) != 2 or {
+        (f["filename"], f["status"], f["deletions"]) for f in diff["files"]
+    } != {(regression.SOURCE, "modified", 2), (regression.TEST, "modified", 0)}:
+        raise ValueError("unexpected code change")
+    return commit
 
 
 def publish(item):
     key = item["id"]
-    if not re.fullmatch(r"docs-[a-f0-9]{32}", key):
+    if not re.fullmatch(r"(docs|code)-[a-f0-9]{32}", key):
         raise ValueError("unexpected run")
     base = github("git/ref/heads/main")["object"]["sha"]
-    file = github(f"contents/{pilot.FILE}?ref={base}")
-    content = base64.b64decode(file["content"])
-    if file["type"] != "file" or hashlib.sha256(content).hexdigest() != item["base"]:
-        raise SourceChanged
-    updated = pilot.apply(content.decode(), item["addition"])
     branch = "factory-pilot/" + key
-    title = "docs: clarify Factory job usage"
-    # The ref is created once. Never force push or adopt an existing branch.
-    github("git/refs", "POST", ref="refs/heads/" + branch, sha=base)
-    commit = github("contents/" + pilot.FILE, "PUT", sha=file["sha"], branch=branch, message=title,
-                    content=base64.b64encode(updated.encode()).decode())["commit"]["sha"]
-    diff = github(f"compare/{base}...{commit}")
-    if (diff["total_commits"] != 1 or len(diff["files"]) != 1 or diff["files"][0]["filename"] != pilot.FILE
-            or diff["files"][0]["deletions"] != 0 or diff["files"][0]["additions"] != 2):
-        raise ValueError("unexpected change")
+    if key.startswith("code-"):
+        title = "fix: report oversized status integers as corrupt"
+        body = ("Local Pi pilot. Both readers reproduced the oversized integer failure on the base. "
+                "The full status suite passed on the candidate and was rechecked on the publisher. "
+                "Review the two handlers and regression before merging.")
+        commit = code_commit(base, item, title)
+        github("git/refs", "POST", ref="refs/heads/" + branch, sha=commit)
+    else:
+        body = "Local Pi documentation pilot. Only the Usage note changed. Check factual accuracy before merging."
+        file = github(f"contents/{pilot.FILE}?ref={base}")
+        content = base64.b64decode(file["content"])
+        if file["type"] != "file" or hashlib.sha256(content).hexdigest() != item["base"]:
+            raise SourceChanged
+        updated = pilot.apply(content.decode(), item["addition"])
+        title = "docs: clarify Factory job usage"
+        # The ref is created once. Never force push or adopt an existing branch.
+        github("git/refs", "POST", ref="refs/heads/" + branch, sha=base)
+        commit = github("contents/" + pilot.FILE, "PUT", sha=file["sha"], branch=branch, message=title,
+                        content=base64.b64encode(updated.encode()).decode())["commit"]["sha"]
+        diff = github(f"compare/{base}...{commit}")
+        if (diff["total_commits"] != 1 or len(diff["files"]) != 1 or diff["files"][0]["filename"] != pilot.FILE
+                or diff["files"][0]["deletions"] != 0 or diff["files"][0]["additions"] != 2):
+            raise ValueError("unexpected change")
     result = github("pulls", "POST", head=branch, base="main", title=title, draft=True,
-                    body="Local Pi documentation pilot. Only the Usage note changed. Check factual accuracy before merging.")
+                    body=body)
     if not result["draft"] or result["head"]["sha"] != commit:
         raise ValueError("check remote PR")
     return result["number"]
