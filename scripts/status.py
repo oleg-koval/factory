@@ -61,7 +61,7 @@ def read_state(path):
         return file_status, {}
     try:
         state = json.loads(contents)
-    except json.JSONDecodeError:
+    except ValueError:
         return "corrupt", {}
     return ("available", state) if isinstance(state, dict) else ("corrupt", {})
 
@@ -79,7 +79,7 @@ def read_progress(path):
             continue
         try:
             item = json.loads(line)
-        except json.JSONDecodeError:
+        except ValueError:
             return "corrupt", {}
         if not isinstance(item, dict) or parse_time(item.get("at")) is None:
             return "corrupt", {}
