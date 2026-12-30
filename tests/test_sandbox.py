@@ -92,7 +92,7 @@ class SandboxTests(unittest.TestCase):
         (item,) = self.q.request(options)["profiles"]
         self.assertEqual(item["test"], "case.py")
         for private in (self.key, SOURCE, self.spec["brief"]):
-            self.assertNotIn(private, json.dumps(item))
+            self.assertNotIn(json.dumps(private)[1:-1], json.dumps(item))
         submit = {"op": "sandbox-start", "token": item["token"]}
         for invalid in (submit | {"id": self.key}, submit | {"token": self.key}, options | {"path": "other"}):
             with self.assertRaises(ValueError):
