@@ -15,6 +15,14 @@ NOW = dt.datetime.now(dt.timezone.utc)
 
 
 class StatusTests(unittest.TestCase):
+
+    def test_oversized_json_integer(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "data"
+            path.write_text('{"n":' + "1" * 5000 + "}")
+            for reader in ("read_state", "read_progress"):
+                with self.subTest(reader=reader):
+                    self.assertEqual(API[reader](path), ("corrupt", {}))
     def test_progress_template_links_remote_sha_observation_to_ci(self):
         event = json.loads(TEMPLATE.read_text())
         self.assertTrue(event["remote_sha_at"])
