@@ -1,0 +1,31 @@
+[Unit]
+Description=Local-only inference for Factory documentation runs
+After=network.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=factory-local-model
+Environment=HOME=/var/lib/factory-local-model
+Environment=OLLAMA_HOST=127.0.0.1:18461
+Environment=OLLAMA_MODELS=/opt/factory-ollama/models
+Environment=OLLAMA_NO_CLOUD=1
+Environment=OLLAMA_NUM_PARALLEL=1
+Environment=OLLAMA_CONTEXT_LENGTH=8192
+Environment=OLLAMA_KEEP_ALIVE=2m
+ExecStart=/opt/factory-ollama/bin/ollama serve
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+CPUQuota=300%
+MemoryMax=10G
+Nice=10
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

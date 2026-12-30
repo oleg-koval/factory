@@ -27,6 +27,94 @@ class JobTests(unittest.TestCase):
         self.q.db.close()
         self.q.lock.close()
 
+    def test_source_change_blocks_before_any_github_write(self):
+        import pilot
+        import publish_docs
+
+        self.enterContext(patch.object(pilot, "ENABLED", self.home / "owner"))
+        key = "docs-" + "a" * 32
+        self.q.request({"op": "submit", "id": key, "task": "pilot",
+                        "instruction": "Clarify the preflight command."})
+        with self.q.db:
+            self.q.db.execute("UPDATE jobs SET state='succeeded' WHERE id=?", (key,))
+            self.q.db.execute("UPDATE pilots SET stage='Verified',base='old',addition='text' WHERE id=?", (key,))
+        files = [{"object": {"sha": "base"}}, {"type": "file", "content": "bmV3"}]
+        with (patch.object(sys, "argv", ["publisher", "publish-one"]),
+              patch("publish_docs.subprocess.run"),
+              patch("publish_docs.relay", side_effect=self.q.request),
+              patch("publish_docs.github", side_effect=files) as github):
+            publish_docs.main()
+        self.assertEqual(github.call_count, 2)
+        self.assertEqual(self.q.request({"op": "get", "id": key})["state"], "blocked")
+        self.assertFalse(self.q.request({"op": "claim-docs"}))
+        with self.assertRaises(ValueError):
+            self.q.request({"op": "published", "id": key, "pr": 1})
+        retry = self.q.request({"op": "retry", "number": 1, "id": "docs-" + "b" * 32})
+        self.assertEqual(retry["state"], "queued")
+
+    def test_pilot(self):
+        import pilot
+        from publish_docs import publish
+        data = {"op":"submit","id":"docs-"+"a"*32,"task":"pilot",
+                "instruction":"Clarify how Proof differs from Preflight."}
+        with patch.object(pilot,"ENABLED",self.home/"disabled"), self.assertRaises(ValueError):
+            self.q.request(data)
+        self.enterContext(patch.object(pilot,"ENABLED",self.home/"owner"))
+        for bad in [{"task":"shell"},{"id":"other"},{"branch":"other"},{"instruction":"https://bad"}]:
+            with self.assertRaises(ValueError):
+                self.q.request(data | bad)
+        self.q.request(data)
+        self.q.request(data)
+        with self.assertRaises(ValueError):
+            self.q.request(data | {"instruction":"Another instruction."})
+        key,_ = self.q.take()
+        with patch.object(pilot,"generate",return_value="Use preflight before checking the queue."):
+            outcome=pilot.run(self.q,key)
+        self.assertEqual(outcome,"succeeded")
+        with self.q.db:
+            self.q.transition(key,outcome)
+        get = {"op":"get","id":key}
+        self.q.request({"op":"pause","number":1})
+        self.assertTrue(self.q.request(get)["hold"])
+        self.assertFalse(self.q.request({"op":"claim-docs"}))
+        self.q.request({"op":"resume","number":1})
+        with ThreadPoolExecutor(4) as pool:
+            claims=list(pool.map(self.q.request,[{"op":"claim-docs"}]*4))
+        self.assertEqual(sum(bool(x) for x in claims),1)
+        item=next(x for x in claims if x)
+        with self.assertRaises(ValueError):
+            self.q.request({"op":"cancel","number":1})
+        import base64
+        calls=[{"object":{"sha":"base"}},{"type":"file","sha":"file",
+                "content":base64.b64encode(pilot.SOURCE.read_bytes()).decode()}, {},
+               {"commit":{"sha":"head"}},{"total_commits":1,"files":[{"filename":pilot.FILE,"deletions":0,"additions":2}]},
+               {"draft":True,"head":{"sha":"head"},"number":123}]
+        with patch("publish_docs.github",side_effect=calls) as gh:
+            self.assertEqual(publish(item),123)
+            self.assertTrue(gh.call_args.kwargs["draft"])
+        self.assertEqual(self.q.request(get)["stage"],"Publishing")
+        self.q.request({"op":"published","id":key,"pr":123})
+        self.assertEqual(self.q.request(get)["pr"],123)
+        self.assertNotIn("instruction",self.q.request(get))
+        self.assertFalse(self.q.request({"op":"claim-docs"}))
+        with self.assertRaises(ValueError):
+            pilot.apply(pilot.SOURCE.read_text(),"Proof runs terminal gate examples, consuming tokens.")
+
+    def test_cancel_and_retry(self):
+        import pilot
+        self.enterContext(patch.object(pilot,"ENABLED",self.home/"owner"))
+        data = {"op":"submit","id":"docs-"+"a"*32,"task":"pilot",
+                "instruction":"Add a note about preflight."}
+        self.q.request(data)
+        self.q.request({"op":"cancel","number":1})
+        retry={"op":"retry","number":1,"id":"docs-"+"b"*32}
+        self.q.request(retry)
+        self.q.request(retry)
+        self.assertEqual(self.q.take(),(retry["id"],"pilot"))
+        self.q.request({"op":"cancel","number":2})
+        self.assertEqual(pilot.run(self.q,retry["id"]),"blocked")
+        self.assertFalse(self.q.request({"op":"claim-docs"}))
+
     def test_duplicates_conflicts_and_restart(self):
         cmd = {"op": "submit", "task": "proof", "id": "one"}
         with ThreadPoolExecutor(4) as pool:

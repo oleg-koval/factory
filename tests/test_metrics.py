@@ -31,6 +31,18 @@ class MetricsTest(unittest.TestCase):
         INSERT INTO job_routes VALUES ('secret-3','direct-pi'), ('secret-4','secret-route');
         """)
 
+    def test_pilot_is_separate_from_checks(self):
+        with self.conn:
+            self.conn.execute("INSERT INTO jobs VALUES ('docs','pilot','succeeded',1,5,50)")
+            self.conn.execute("INSERT INTO events VALUES ('docs','running',5)")
+            self.conn.execute("INSERT INTO job_routes VALUES ('docs','direct-pi')")
+        body = metrics.snapshot(self.db)
+        self.assertIn('factory_success_ratio{kind="check"} 0.0\n', body)
+        self.assertIn('factory_wait_seconds{kind="check"} 1.0\n', body)
+        self.assertNotIn('factory_retries{kind="check"}', body)
+        self.assertIn('factory_duration_seconds{kind="pilot"} 45.0\n', body)
+        self.assertIn('factory_routes{kind="pilot",route="direct-pi"} 1\n', body)
+
     def test_scopes_and_unobserved(self):
         body = metrics.snapshot(self.db)
         self.assertIn('factory_jobs{kind="check",state="interrupted"} 1\n', body)
