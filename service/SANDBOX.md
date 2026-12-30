@@ -88,3 +88,28 @@ Remove an entry to stop new admissions. The worker rechecks before each
 stage and before writing a patch. Revocation does not kill a running
 subprocess. Drain the queue before restoring previous worker files and
 restarting factory-jobs.service. Preserve the ledger and review artifacts.
+
+## Optional private console
+
+To list an already approved task, install a root-owned, factory-jobs-readable
+/etc/factory-jobs/console-sandboxes.json (0640). Use a JSON object mapping
+each exact manifest digest to a short, owner-visible description. Limit the
+catalog to 32 entries. Use plain English, 3 to 140 characters. Review the
+description against the actual brief. Never include secrets.
+
+```json
+{"FULL_MANIFEST_SHA256":"Fix the capacity check at the worker limit"}
+```
+
+The catalog grants visibility to the repository, revision prefix, editable
+lines, test path and case, and the resulting diff including context. Review
+these for sensitive information before listing. The socket returns an opaque
+selection token. Changing the description or digest invalidates the selection.
+Starting a new run also requires current sandbox.json approval. Each digest
+runs once. Completed runs leave the launch list.
+
+To keep a successful result available for private review, retain the catalog
+entry and digest-named manifest. Execution permission in sandbox.json can
+be removed independently. Delete the catalog entry to withdraw console
+access. Patches over 32 KiB require operator review on the host. There is
+no publish or merge action.
