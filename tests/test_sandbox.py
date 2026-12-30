@@ -83,6 +83,70 @@ class SandboxTests(unittest.TestCase):
             with patch.object(sandbox, "propose", return_value="return 42"):
                 self.assertEqual(jobs.execute(self.key, "implement"), "succeeded")
 
+    def test_console_requires_both_approvals_and_pins_the_selection(self):
+        catalog = self.home / "console.json"
+        self.enterContext(patch.object(sandbox, "CONSOLE", catalog))
+        options = {"op": "sandboxes"}
+        self.assertEqual(self.q.request(options), {"profiles": []})
+        catalog.write_text(json.dumps({self.key: "Repair the limit"}))
+        (item,) = self.q.request(options)["profiles"]
+        self.assertEqual(item["test"], "case.py")
+        for private in (self.key, SOURCE, self.spec["brief"]):
+            self.assertNotIn(json.dumps(private)[1:-1], json.dumps(item))
+        submit = {"op": "sandbox-start", "token": item["token"]}
+        for invalid in (submit | {"id": self.key}, submit | {"token": self.key}, options | {"path": "other"}):
+            with self.assertRaises(ValueError):
+                self.q.request(invalid)
+        catalog.write_text(json.dumps({self.key: "Different description"}))
+        with self.assertRaises(ValueError):
+            self.q.request(submit)
+        catalog.write_text(json.dumps({self.key: "Repair the limit"}))
+        self.policy.unlink()
+        self.assertEqual(self.q.request(options), {"profiles": []})
+        with self.assertRaises(ValueError):
+            self.q.request(submit)
+        self.policy.write_text(json.dumps(self.allowed))
+        response = self.q.request(submit)
+        self.assertEqual(response, {"kind": "sandbox", "number": 1, "state": "queued"})
+        self.assertEqual(self.q.request(submit), response)
+        self.assertEqual(self.q.request(options), {"profiles": []})
+        self.assertEqual(self.q.request({"op": "health"})["counts"], {"queued": 1})
+
+    def test_console_private_diff(self):
+        catalog = self.home / "console.json"
+        self.enterContext(patch.object(sandbox, "CONSOLE", catalog))
+        catalog.write_text(json.dumps({self.key: "Repair the limit"}))
+        self.q.request(self.request)
+        folder = self.home / "work" / self.key
+        folder.mkdir(parents=True)
+        path = folder / "candidate.patch"
+        patch_text = "--- a/src/value.py\n+++ b/src/value.py\n@@ -1 +1 @@\n-0\n+42\n"
+        path.write_text(patch_text)
+        request = {"op": "sandbox-diff", "number": 1}
+        with self.assertRaises(ValueError):
+            self.q.request(request)
+        self.q.take()
+        with self.q.db:
+            self.q.transition(self.key, "succeeded")
+        self.policy.unlink()
+        self.assertEqual(self.q.request(request)["patch"], patch_text)
+        for bad in (True, 2, -1, "1"):
+            with self.assertRaises(ValueError):
+                self.q.request(request | {"number": bad})
+        for invalid in (patch_text.replace("value.py", "other.py"), patch_text + "x" * 32768):
+            path.write_text(invalid)
+            with self.assertRaises(ValueError):
+                self.q.request(request)
+        path.unlink()
+        path.symlink_to(self.manifest)
+        with self.assertRaises(ValueError):
+            self.q.request(request)
+        path.unlink()
+        path.write_text(patch_text)
+        catalog.unlink()
+        with self.assertRaises(ValueError):
+            self.q.request(request)
+
     def test_policy_and_digest(self):
         self.policy.unlink()
         with self.assertRaises(ValueError):
@@ -193,7 +257,9 @@ class SandboxTests(unittest.TestCase):
         self.assertEqual(spec["files"]["value.py"], SOURCE)
         self.assertEqual(spec["repo"], "owner/demo")
         cmd[2] = "other"
-        self.assertNotEqual(subprocess.run([*cmd, "linked.py"], check=False, capture_output=True).returncode, 0)
+        self.assertNotEqual(
+            subprocess.run([*cmd, "linked.py"], check=False, capture_output=True).returncode, 0
+        )
         self.assertFalse(Path("other").exists())
 
 

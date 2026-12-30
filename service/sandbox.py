@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import subprocess
 import tempfile
 import threading
@@ -89,6 +90,99 @@ def authorize(spec, key):
         raise ValueError("no sandbox approval") from error
     if not isinstance(approved, list) or key not in approved or not os.access(BWRAP, os.X_OK):
         raise ValueError("sandbox denied or unavailable")
+
+
+CONSOLE = Path("/etc/factory-jobs/console-sandboxes.json")
+
+
+def listings():
+    try:
+        entries = json.loads(CONSOLE.read_bytes())
+    except FileNotFoundError:
+        return {}
+    if not isinstance(entries, dict) or len(entries) > 32:
+        raise ValueError("invalid console catalog")
+    for key, title in entries.items():
+        if (
+            not re.fullmatch("[a-f0-9]{64}", key)
+            or not isinstance(title, str)
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .,?!'():_-]{2,139}", title)
+        ):
+            raise ValueError("invalid console entry")
+    return entries
+
+
+def profile(key, title, approval, *, launch):
+    raw = approval(key).read_bytes()
+    if len(raw) > MAX_BYTES or hashlib.sha256(raw).hexdigest() != key:
+        raise ValueError("changed manifest")
+    spec = json.loads(raw)
+    if launch:
+        authorize(spec, key)
+    else:
+        validate(spec)
+    fields = {k: spec[k] for k in ("repo", "target", "test", "case", "first", "last")}
+    if any(len(fields[k]) > 200 for k in ("repo", "target", "test", "case")):
+        raise ValueError("unsupported label")
+    token = hashlib.sha256(f"console:{key}:{title}".encode()).hexdigest()[:32]
+    return dict(fields, title=title, token=token, revision=spec["commit"][:8])
+
+
+def read_patch(key, target):
+    # Reject redirected directories, pipes and oversized files before rendering.
+    parent = os.open("work", os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        folder = os.open(key, os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+        try:
+            fd = os.open("candidate.patch", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder)
+        finally:
+            os.close(folder)
+    finally:
+        os.close(parent)
+    with os.fdopen(fd, "rb") as stream:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError("invalid patch")
+        raw = stream.read(32769)
+    if len(raw) > 32768 or not raw.startswith(f"--- a/{target}\n+++ b/{target}\n@@ ".encode()):
+        raise ValueError("unexpected patch")
+    return raw.decode()
+
+
+def console(queue, data, approval):
+    entries = listings()
+    if data == {"op": "sandboxes"} or (
+        data["op"] == "sandbox-start" and set(data) == {"op", "token"} and isinstance(data["token"], str)
+    ):
+        profiles = []
+        for key, title in entries.items():
+            row = queue.db.execute(
+                "SELECT rowid, state FROM jobs WHERE id=? AND task='implement'", (key,)
+            ).fetchone()
+            if row and data["op"] == "sandboxes":
+                continue
+            try:
+                item = profile(key, title, approval, launch=True)
+            except (OSError, ValueError, TypeError, RecursionError):
+                continue
+            if data.get("token") == item["token"]:
+                # Reuse the digest-idempotent submit path, including policy checks.
+                job = queue.request({"op": "submit", "id": key, "task": "implement"})
+                number = queue.db.execute("SELECT rowid FROM jobs WHERE id=?", (key,)).fetchone()[0]
+                return {"number": number, "state": job["state"], "kind": "sandbox"}
+            profiles.append(item)
+        if data["op"] == "sandboxes":
+            return {"profiles": profiles}
+    if data["op"] == "sandbox-diff" and set(data) == {"op", "number"}:
+        number = data["number"]
+        if type(number) is int and 0 < number < 2**63:
+            row = queue.db.execute(
+                "SELECT id FROM jobs WHERE rowid=? AND task='implement' AND state='succeeded'", (number,)
+            ).fetchone()
+            if row and row[0] in entries:
+                key = row[0]
+                item = profile(key, entries[key], approval, launch=False)
+                return item | {"patch": read_patch(key, item["target"])}
+    raise ValueError("sandbox profile unavailable")
 
 
 # No test output or workspace crosses back to the host. Distinguish a real

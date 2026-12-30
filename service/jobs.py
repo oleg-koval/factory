@@ -85,6 +85,12 @@ class Queue:
     def request(self, data):
         if not isinstance(data, dict):
             raise TypeError("object required")
+        if data.get("op") in ("sandboxes", "sandbox-start", "sandbox-diff"):
+            with self.ready:
+                try:
+                    return sandbox.console(self, data, approval)
+                except OSError as error:
+                    raise ValueError("sandbox unavailable") from error
         with self.ready, self.db:
             if data == {"op": "health"}:
                 return {
