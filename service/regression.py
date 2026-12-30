@@ -1,6 +1,7 @@
 """One reviewed status-reader repair. Neither prompts nor job payloads supply executable code."""
 
 import hashlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -56,6 +57,19 @@ def suite(work, red=False):
         raise ValueError("status suite failed")
 
 
+def normalize(answer):
+    if not isinstance(answer, str):
+        raise ValueError("invalid handler")
+    fence = re.fullmatch(r"```(?:python|py)?\n([^\n]+)\n```", answer)
+    line = fence[1].strip() if fence else answer
+    # JSONDecodeError is a ValueError subclass. Write only reviewed literals.
+    if line in ("except (json.JSONDecodeError, ValueError):", "except (ValueError, json.JSONDecodeError):"):
+        return "except ValueError:"
+    if line not in ("except ValueError:", "except RecursionError:", "except TypeError:"):
+        raise ValueError("unapproved handler")
+    return line
+
+
 def verify(files, choose, progress):
     check_inputs(files)
     with tempfile.TemporaryDirectory() as tmp:
@@ -71,9 +85,7 @@ def verify(files, choose, progress):
         suite(work, red=True)
         progress("Regression reproduced")
         progress("Generating")
-        handler = choose()
-        if handler not in ("except ValueError:", "except RecursionError:", "except TypeError:"):
-            raise ValueError("unapproved handler")
+        handler = normalize(choose())
         source = files[SOURCE].decode().replace(OLD, handler)
         (work / SOURCE).write_text(source)
         progress("Testing")

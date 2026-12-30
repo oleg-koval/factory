@@ -52,6 +52,15 @@ class JobTests(unittest.TestCase):
         retry = self.q.request({"op": "retry", "number": 1, "id": "docs-" + "b" * 32})
         self.assertEqual(retry["state"], "queued")
 
+    def test_code_response(self):
+        from regression import normalize
+
+        fenced = "```python\nexcept (json.JSONDecodeError, ValueError):\n```"
+        self.assertEqual(normalize(fenced), "except ValueError:")
+        for bad in (fenced + " more", fenced.replace(":\n", ":\n    pass\n"), "except Exception:", None):
+            with self.assertRaises(ValueError):
+                normalize(bad)
+
     def test_code_pilot(self):
         import base64
         import hashlib
