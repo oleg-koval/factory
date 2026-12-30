@@ -27,6 +27,44 @@ class JobTests(unittest.TestCase):
         self.q.db.close()
         self.q.lock.close()
 
+    def test_private_answer(self):
+        data = {"op":"describe", "nonce":"a"*32, "brief":"Compare two designs", "project":"",
+                "goal":"Review", "seconds":60}
+        read = {"op":"answer", "number":1}
+        flag = self.home / "enabled"
+        self.enterContext(patch.object(jobs.assistant, "ENABLED", flag))
+        with self.assertRaises(ValueError):
+            self.q.request(data)
+        flag.touch()
+        for change in ({"seconds":1}, {"brief":" "}, {"model":"hosted"}, {"goal":"Execute"}):
+            with self.assertRaises(ValueError):
+                self.q.request(data | change)
+        result = self.q.request(data)
+        self.assertEqual(self.q.request(data), result)
+        self.assertEqual(result["number"], 1)
+        with self.assertRaises(ValueError):
+            self.q.request(data | {"brief":"different"})
+        key, task = self.q.take()
+        self.assertEqual(task, "assistant")
+        with patch("pilot.generate", return_value="Private reply") as generate:
+            outcome = jobs.assistant.run(self.q, key)
+            self.assertIn(data["brief"], generate.call_args.args[2])
+        with self.assertRaises(ValueError):
+            self.q.request(read)
+        with self.q.db:
+            self.q.transition(key, outcome)
+        self.assertEqual(self.q.request(read)["answer"], "Private reply")
+        self.assertNotIn(data["brief"], json.dumps(self.q.request({"op":"get","id":key})))
+        for ch in "bcd":
+            self.q.request(data | {"nonce":ch*32})
+        with self.assertRaises(ValueError):
+            self.q.request(data | {"nonce":"e"*32})
+        key, _ = self.q.take()
+        with patch("pilot.generate", side_effect=subprocess.TimeoutExpired("pi",60)):
+            self.assertEqual(jobs.assistant.run(self.q,key), "timeout")
+        flag.unlink()
+        self.assertEqual(jobs.assistant.run(self.q,key), "blocked")
+
     def test_source_change_blocks_before_any_github_write(self):
         import pilot
         import publish_docs

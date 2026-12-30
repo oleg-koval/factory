@@ -18,6 +18,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import assistant
 import provider
 import pilot
 import regression
@@ -67,6 +68,7 @@ class Queue:
             CREATE TABLE IF NOT EXISTS events (id TEXT, state TEXT, at REAL);
         """)
         self.db.execute(pilot.SCHEMA)
+        self.db.execute(assistant.SCHEMA)
         with self.db:
             for row in self.db.execute("SELECT id FROM jobs WHERE state='running'").fetchall():
                 self.transition(row["id"], "interrupted")
@@ -92,6 +94,8 @@ class Queue:
                 except OSError as error:
                     raise ValueError("sandbox unavailable") from error
         with self.ready, self.db:
+            if data.get("op") in ("describe", "answer"):
+                return assistant.request(self, data)
             if data == {"op": "health"}:
                 return {
                     "limit": 1,
@@ -206,7 +210,10 @@ class Queue:
     def work(self, execute):
         while True:
             key, task = self.take()
-            outcome = pilot.run(self, key) if task == "pilot" else execute(key, task)
+            if task == "assistant":
+                outcome = assistant.run(self, key)
+            else:
+                outcome = pilot.run(self, key) if task == "pilot" else execute(key, task)
             with self.ready, self.db:
                 if task == "pilot" and self.db.execute("SELECT stage FROM pilots WHERE id=?", (key,)).fetchone()[0] == "Cancelled":
                     outcome = "blocked"
@@ -320,8 +327,8 @@ class Handler(socketserver.StreamRequestHandler):
 
     def handle(self):
         try:
-            line = self.rfile.readline(2049)
-            if len(line) > 2048 or not line.endswith(b"\n"):
+            line = self.rfile.readline(16385)
+            if len(line) > 16384 or not line.endswith(b"\n"):
                 raise ValueError("expected one bounded JSON line")
             response = self.server.jobs.request(json.loads(line))
         except (TypeError, ValueError, RecursionError, TimeoutError):
