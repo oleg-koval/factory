@@ -7,6 +7,42 @@ no hosted provider, no GitHub credentials and no publisher. The console
 shows activity. Only the trusted operator registers jobs. Missing policy,
 unknown runners and missing Bubblewrap fail closed.
 
+## Register from a GitHub issue
+
+Use a trusted operator Mac with GitHub CLI access and Tailscale SSH. Keep the
+GitHub login on the Mac. Install the matching reviewed register_issue.py and
+sandbox.py in /opt/factory-jobs/service on the worker, owned by root with
+mode 0644. The operator must already have root access. Do not grant the
+console or worker sudo rights. Use one operator at a time for manual policy
+edits. The helper serializes its own registrations.
+
+From the trusted repository checkout, replace the URL with a real open issue
+and choose a reviewed test and line range. Use the absolute path to the
+trusted Factory helper when working in another checkout.
+
+```sh
+export FACTORY_HOST=fleet@fleet-i5
+python3 -I service/register_issue.py https://github.com/oleg-koval/factory/issues/NUMBER \
+  --target tests/fixtures/sandbox/limit.py --first 5 --last 5 \
+  --test tests/fixtures/sandbox/cases.py --case Limits.test_at_capacity \
+  --brief 'Return true only when active is strictly less than limit.'
+```
+
+By default this only previews. Review the issue, origin, commit IDs, every
+file, editable lines marked with >, test, brief, title and destination.
+Issue text is untrusted. Only the operator's brief and issue URL go into the
+model prompt. A shortened plain-text title appears in the private console.
+Use a terminal with sufficient scrollback. Avoid recording sensitive output.
+
+Repeat with `--register` and type the displayed repository, test path and
+digest prefix. The helper rechecks the issue, installs the exact snapshot,
+adds console visibility and grants execution last. It never submits a job.
+Open **New task → Sandbox repair** separately. If disconnected, check the
+digest on the host before retrying. Repeating the same approval preserves
+other entries and cannot rerun a consumed digest. Closing the GitHub issue
+does not revoke permission. Remove the exact digest from sandbox.json to
+revoke execution and from console-sandboxes.json to withdraw visibility.
+
 ## Prepare a reproducible example
 
 From a trusted Factory checkout with a GitHub origin ending in .git, run
