@@ -100,5 +100,57 @@ class SubscriptionTest(unittest.TestCase):
                 self.assertEqual(command[command.index("--thinking") + 1], thinking)
 
 
+class OwnerSessionTest(unittest.TestCase):
+    def test_requires_confirmation_and_explicit_review(self):
+        import owner_session as owner
+
+        task = {"goal":"Investigate", "project":"a/b", "brief":"test", "review":True, "effort":"auto", "model":"astra"}
+        with patch("builtins.print"), patch.object(owner,"invoke",side_effect=["proposal","critique"]) as run:
+            with patch("builtins.input",return_value="STOP"), self.assertRaises(ValueError):
+                owner.perform(task)
+            run.assert_not_called()
+            with patch("builtins.input",return_value="RUN"):
+                result = owner.perform(task)
+            self.assertIn("critique",result["answer"])
+            self.assertEqual([call.args[:2] for call in run.call_args_list],
+                             [("gpt-6.3-astra","high"),("claude-opus-5-6","high")])
+            self.assertIn("proposal",run.call_args.args[2])
+            self.assertIn("Investigate",run.call_args.args[2])
+        for bad in ({"model":"local"},{"effort":"max"},{"goal":"Fix"}):
+            with self.assertRaises((KeyError,ValueError)):
+                owner.select(task | bad)
+
+    def test_client_boundaries(self):
+        import owner_session as owner
+
+        def fake(cmd, **kw):
+            self.assertNotIn("OPENAI_API_KEY",kw["env"])
+            self.assertNotIn("ANTHROPIC_API_KEY",kw["env"])
+            if "--help" in cmd:
+                return subprocess.CompletedProcess(cmd,0,"--no-read-memories --no-subagents")
+            if "login" in cmd:
+                return subprocess.CompletedProcess(cmd,0,"","Logged in using ChatGPT")
+            if "auth" in cmd:
+                return subprocess.CompletedProcess(cmd,0,json.dumps(CLAUDE))
+            self.assertEqual(kw["input"],"private")
+            self.assertNotIn("private",cmd)
+            if "exec" in cmd:
+                for arg in ("--ignore-user-config","read-only","--ephemeral","--no-subagents","shell_tool"):
+                    self.assertIn(arg,cmd)
+                cmd[cmd.index("-o")+1].write_text("answer")
+            else:
+                self.assertIn("--safe-mode",cmd)
+                self.assertEqual(cmd[cmd.index("--tools")+1],"")
+                return subprocess.CompletedProcess(cmd,0,json.dumps({"subtype":"success","is_error":False,"result":"answer"}))
+        with patch.object(subprocess,"run",side_effect=fake):
+            for model in owner.MODELS.values():
+                self.assertEqual(owner.invoke(model,"medium","private"),"answer")
+        with patch("builtins.print"), patch.object(subprocess,"run",return_value=subprocess.CompletedProcess([],0,"{}","")) as run:
+            for model in owner.MODELS.values():
+                with self.assertRaises(ValueError):
+                    owner.invoke(model,"medium","private")
+            self.assertEqual(run.call_count,len(owner.MODELS))
+
+
 if __name__ == "__main__":
     unittest.main()

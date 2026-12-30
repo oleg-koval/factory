@@ -228,3 +228,28 @@ and 217 generated states with TLC 1.8.0. Checks cover exclusivity,
 no replay and eventual exit from the queue assuming worker progress. The model
 abstracts SQLite transactions, process termination and timeouts as atomic steps.
 It does not prove OS isolation or completion of external effects.
+
+## One attended dashboard request on the owner's Mac
+
+Use a private Mac with the native Codex and Claude Code clients in
+~/.local/bin and Tailscale SSH access to fleet@fleet-i5. Use Codex CLI 0.180.0
+or a compatible release. The launcher checks for `--no-read-memories` and
+`--no-subagents` before login. Older CLIs without those options cannot run tasks. Install the matching
+Fleet console from #347 first. Check that app credits and extra usage are off.
+Install with `install -m700 service/owner_session.py ~/.local/bin/factory-session`.
+Keep i5 and the browser free of Mac credentials. No background agent is installed.
+
+Review a text task or public issue on the dashboard. Run
+`~/.local/bin/factory-session` in your Mac terminal, click **Run on Mac** within
+five minutes and check the exact prompt, effort and recipients. Type RUN only
+when approved. A selected Opus review sends the prompt and answer to Claude.
+A model or login failure stops the request. The console retains the private
+result until removal. No tests run and no repository is opened.
+
+Auto requires a trusted JevKit installation in ~/.local/share/hermes-jev-skills.
+It evaluates local rules only. Investigations and briefs over 1,200 characters
+use Astra 6.3, shorter reviews use Sol 6.2 and shorter plans use Sol 6.1.
+Explicit choices bypass JevKit. Default effort is high for Astra and Opus and
+medium for Sol. Each CLI has a ten-minute timeout. A disconnect can leave
+an uncertain provider outcome. Check usage before manually creating another
+request. Never pass an API key or a credential to the dashboard.
