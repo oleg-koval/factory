@@ -8,6 +8,18 @@ For AgentOS setup and reviewed regression drafts, see [Agent access and learning
 
 For local Pi repairs with repository and test allowlists, see [Sandbox repairs](SANDBOX.md).
 
+## Private text tasks
+
+Install assistant.py beside jobs.py and the local Pi runtime. Enable with
+the root-owned /etc/factory-jobs/local-answers.enabled flag. Removing the
+flag blocks new and queued work. In-flight generation is time bounded.
+The console submits a plan, review or investigation with a 60, 180 or 300
+second inference limit. Project is a label only. Pi uses local Qwen with
+tools disabled in a temporary directory. No checkout or publication occurs.
+Requests and answers persist in the private SQLite ledger. Keep secrets out.
+The trusted socket can retrieve successful answers by job number. Job history
+and metrics contain no prompt or response text.
+
 ## Review a task with your subscription
 
 Use your own Linux terminal as the trusted operator, outside the queue.
@@ -50,7 +62,7 @@ python3 service/client.py submit runtime-1 preflight
 ```
 
 The protocol is one newline-terminated JSON object per connection, at most
-2048 bytes. For example, `{"op":"submit","id":"check-1","task":"proof"}`.
+16384 bytes. For example, `{"op":"submit","id":"check-1","task":"proof"}`.
 Health reports counts, concurrency and provider readiness. Preflight checks
 Pi version and the Zeroshot graph without spending tokens. Proof runs the
 terminal gate examples. Each ID identifies one job forever. Repeated submissions

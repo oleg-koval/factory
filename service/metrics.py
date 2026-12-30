@@ -15,8 +15,8 @@ def snapshot(database):
     lines = []
     with closing(sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)) as db:
         db.execute("BEGIN")
-        for kind in ("check", "implement", "pilot"):
-            task_filter = "CASE WHEN task IN ('implement','pilot') THEN task ELSE 'check' END = ?"
+        for kind in ("check", "implement", "pilot", "assistant"):
+            task_filter = "CASE WHEN task IN ('implement','pilot','assistant') THEN task ELSE 'check' END = ?"
             labels = f'kind="{kind}"'
             states = dict(
                 db.execute(
