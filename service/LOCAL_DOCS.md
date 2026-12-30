@@ -66,6 +66,34 @@ expose that port to the network. The shared i5 requires trusted local users.
 
 The Mac publisher command is python3 -IB publish_docs.py publish-one. Use
 an absolute interpreter and script path in launchd, with a 60-second
-StartInterval and no embedded credentials. Only the publisher uses the Mac
+StartInterval and no embedded credentials. Leave ProcessType at the launchd
+default. Background scheduling caused GitHub and Tailscale timeouts on the
+operator Mac. Verify an idle invocation exits successfully before enabling. Only the publisher uses the Mac
 login. Remove the LaunchAgent and disable factory-local-model.service when
 retiring the pilot. The instruction may be reflected in the public PR.
+
+## Optional status repair
+
+The shared worker and trusted publisher both require regression.py alongside
+pilot.py, even for documentation. Keep local-docs.enabled as the master switch.
+For this one additional task install the three files named by regression.PINS
+from Factory 29fbd082908060182c4b6f5da514230c8e7fb00e under /opt/factory-jobs,
+preserving their relative paths. Verify the SHA-256 values before enabling.
+Use Python 3.12+ with the standard library. The operator must explicitly
+approve public code drafts before creating /etc/factory-jobs/status-regression.enabled
+as an empty root-owned file. Remove it to stop new code admissions and claims.
+Reconcile an existing claim before rollback.
+
+The console sends a nonce, never executable input. One active or successful
+code job consumes the task. A stopped attempt can be retried under a fresh
+code ID. The worker tests copies in a temporary directory, using isolated
+Python with an empty environment except TMPDIR and 15 seconds per suite.
+Only the pinned source, test, template, trusted regression and three literal
+handler choices may run. This isolates files, not arbitrary programs. Do not
+extend it to arbitrary code without a separate execution sandbox.
+
+Both hosts require the original status suite to pass, two specific oversized
+integer failures with the added test, and the complete revised suite to pass.
+The Mac reconstructs the patch against a pinned main snapshot before writing
+a single commit and a public draft for scripts/status.py and tests/test_status.py.
+Review before merging. Changes to any pinned input require a new review.

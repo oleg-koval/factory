@@ -20,6 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import provider
 import pilot
+import regression
 import worker
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -96,26 +97,35 @@ class Queue:
             if not isinstance(key, str) or not NAME.fullmatch(key):
                 raise ValueError("invalid job id")
             job = self.db.execute("SELECT * FROM jobs WHERE id=?", (key,)).fetchone()
+            code = key.startswith("code-")
+            if data.get("op") == "submit-code" and set(data) == {"op", "id"} and code:
+                data = {"op": "submit", "id": key, "task": "pilot", "instruction": regression.TASK}
             if data.get("op") == "retry" and set(data) == {"op","id","number"}:
                 if type(data["number"]) is not int or not 0 < data["number"] < 2**63:
                     raise ValueError
-                source = self.db.execute("""SELECT p.instruction FROM pilots p JOIN jobs j ON p.id=j.id
+                source = self.db.execute("""SELECT p.instruction,p.id FROM pilots p JOIN jobs j ON p.id=j.id
                     WHERE j.rowid=? AND j.state IN ('failed','timeout','interrupted','blocked')""",
                     (data["number"],)).fetchone()
-                if not source:
+                if not source or source[1].startswith("code-") != code:
                     raise ValueError("not retryable")
                 data = {"op":"submit","id":key,"task":"pilot","instruction":source[0]}
             if data.get("op") == "submit" and data.get("task") == "pilot":
-                if not pilot.ENABLED.is_file() or not re.fullmatch("docs-[a-f0-9]{32}", key):
+                if not pilot.ENABLED.is_file() or not re.fullmatch("(docs|code)-[a-f0-9]{32}", key):
                     raise ValueError("disabled or invalid pilot")
                 if set(data) != {"op", "id", "task", "instruction"}:
                     raise ValueError("invalid pilot")
                 text = pilot.validate(data["instruction"])
+                if code and (text != regression.TASK or not regression.ENABLED.is_file()):
+                    raise ValueError("unapproved code task")
                 if job:
                     match = self.db.execute("SELECT 1 FROM pilots WHERE id=? AND instruction=?", (key,text))
                     if not match.fetchone():
                         raise ValueError("conflicting retry")
                 else:
+                    if code and self.db.execute("""
+                        SELECT 1 FROM jobs WHERE task='pilot' AND id GLOB 'code-*'
+                        AND state IN ('queued','running','succeeded')""").fetchone():
+                        raise ValueError("code task already active or delivered")
                     if self.db.execute("SELECT count(*) FROM jobs WHERE task='pilot' AND state IN ('queued','running')").fetchone()[0] >= 3:
                         raise ValueError("pilot capacity")
                     self.db.execute("INSERT INTO pilots(id,instruction,stage) VALUES (?,?,'Queued')", (key,text))
