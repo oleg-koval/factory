@@ -20,7 +20,7 @@ def bridge():
 
     line = sys.stdin.buffer.readline(2049)
     request = json.loads(line)
-    if request.get("op") not in ("claim-docs", "published") or not line.endswith(b"\n"):
+    if request.get("op") not in ("claim-docs", "published", "source-changed") or not line.endswith(b"\n"):
         raise ValueError
     with socket.socket(socket.AF_UNIX) as client:
         client.settimeout(8)
@@ -46,6 +46,10 @@ def github(path, method="GET", **body):
     return json.loads(subprocess.check_output(cmd, timeout=40, input=json.dumps(body).encode() if body else b""))
 
 
+class SourceChanged(ValueError):
+    """The reviewed file changed before the first GitHub write."""
+
+
 def publish(item):
     key = item["id"]
     if not re.fullmatch(r"docs-[a-f0-9]{32}", key):
@@ -54,7 +58,7 @@ def publish(item):
     file = github(f"contents/{pilot.FILE}?ref={base}")
     content = base64.b64decode(file["content"])
     if file["type"] != "file" or hashlib.sha256(content).hexdigest() != item["base"]:
-        raise ValueError("source changed")
+        raise SourceChanged
     updated = pilot.apply(content.decode(), item["addition"])
     branch = "factory-pilot/" + key
     title = "docs: clarify Factory job usage"
@@ -83,7 +87,11 @@ def main():
                    stderr=subprocess.DEVNULL,timeout=15,check=True)
     item = relay({"op": "claim-docs"})
     if item:
-        number = publish(item)
+        try:
+            number = publish(item)
+        except SourceChanged:
+            relay({"op": "source-changed", "id": item["id"]})
+            return
         relay({"op": "published", "id": item["id"], "pr": number})
         print(f"https://github.com/{REPO}/pull/{number}")
 

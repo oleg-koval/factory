@@ -90,7 +90,7 @@ class Queue:
                     "model_configured": model_configured(self.db),
                     "counts": dict(self.db.execute("SELECT state,count(*) FROM jobs GROUP BY state")),
                 }
-            if data.get("op") in ("pause", "resume", "cancel", "claim-docs", "published"):
+            if data.get("op") in ("pause", "resume", "cancel", "claim-docs", "published", "source-changed"):
                 return pilot.control(self, data)
             key = data.get("id")
             if not isinstance(key, str) or not NAME.fullmatch(key):

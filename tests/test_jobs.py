@@ -27,6 +27,31 @@ class JobTests(unittest.TestCase):
         self.q.db.close()
         self.q.lock.close()
 
+    def test_source_change_blocks_before_any_github_write(self):
+        import pilot
+        import publish_docs
+
+        self.enterContext(patch.object(pilot, "ENABLED", self.home / "owner"))
+        key = "docs-" + "a" * 32
+        self.q.request({"op": "submit", "id": key, "task": "pilot",
+                        "instruction": "Clarify the preflight command."})
+        with self.q.db:
+            self.q.db.execute("UPDATE jobs SET state='succeeded' WHERE id=?", (key,))
+            self.q.db.execute("UPDATE pilots SET stage='Verified',base='old',addition='text' WHERE id=?", (key,))
+        files = [{"object": {"sha": "base"}}, {"type": "file", "content": "bmV3"}]
+        with (patch.object(sys, "argv", ["publisher", "publish-one"]),
+              patch("publish_docs.subprocess.run"),
+              patch("publish_docs.relay", side_effect=self.q.request),
+              patch("publish_docs.github", side_effect=files) as github):
+            publish_docs.main()
+        self.assertEqual(github.call_count, 2)
+        self.assertEqual(self.q.request({"op": "get", "id": key})["state"], "blocked")
+        self.assertFalse(self.q.request({"op": "claim-docs"}))
+        with self.assertRaises(ValueError):
+            self.q.request({"op": "published", "id": key, "pr": 1})
+        retry = self.q.request({"op": "retry", "number": 1, "id": "docs-" + "b" * 32})
+        self.assertEqual(retry["state"], "queued")
+
     def test_pilot(self):
         import pilot
         from publish_docs import publish

@@ -15,13 +15,13 @@ def snapshot(database):
     lines = []
     with closing(sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)) as db:
         db.execute("BEGIN")
-        for kind in ("check", "implement"):
-            implementation = kind == "implement"
+        for kind in ("check", "implement", "pilot"):
+            task_filter = "CASE WHEN task IN ('implement','pilot') THEN task ELSE 'check' END = ?"
             labels = f'kind="{kind}"'
             states = dict(
                 db.execute(
-                    "SELECT state,count(*) FROM jobs WHERE (task='implement')=? GROUP BY state",
-                    (implementation,),
+                    f"SELECT state,count(*) FROM jobs WHERE {task_filter} GROUP BY state",
+                    (kind,),
                 )
             )
             for state in STATES:
@@ -30,17 +30,17 @@ def snapshot(database):
             if completed:
                 lines.append(f"factory_success_ratio{{{labels}}} {states.get('succeeded', 0) / completed}")
             wait, duration = db.execute(
-                """SELECT avg(started-created),avg(ended-started)
-                FROM jobs WHERE (task='implement')=?""",
-                (implementation,),
+                f"""SELECT avg(started-created),avg(ended-started)
+                FROM jobs WHERE {task_filter}""",
+                (kind,),
             ).fetchone()
             for name, value in (("wait_seconds", wait), ("duration_seconds", duration)):
                 if value is not None:
                     lines.append(f"factory_{name}{{{labels}}} {value}")
             retries = db.execute(
-                """SELECT count(*) - count(DISTINCT j.id) FROM jobs j JOIN events e ON e.id=j.id
-                WHERE e.state='running' AND (j.task='implement')=? HAVING count(*)>0""",
-                (implementation,),
+                f"""SELECT count(*) - count(DISTINCT j.id) FROM jobs j JOIN events e ON e.id=j.id
+                WHERE e.state='running' AND {task_filter} HAVING count(*)>0""",
+                (kind,),
             ).fetchone()
             if retries:
                 lines.append(f"factory_retries{{{labels}}} {retries[0]}")
@@ -48,7 +48,7 @@ def snapshot(database):
                 db.execute(
                     """SELECT CASE WHEN route IN ('direct-pi','zeroshot-pi') THEN route
                 ELSE 'unknown' END,count(*) FROM jobs LEFT JOIN job_routes ON id=job_id WHERE task=? GROUP BY 1""",
-                    ("implement" if implementation else "inspect",),
+                    ("inspect" if kind == "check" else kind,),
                 )
             )
             for route in ROUTES:

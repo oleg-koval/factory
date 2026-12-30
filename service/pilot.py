@@ -176,6 +176,15 @@ def control(q, data):
             return {}
         q.db.execute("UPDATE pilots SET stage='Publishing' WHERE id=?", (row["id"],))
         return dict(row)
+    if op == "source-changed" and set(data) == {"op", "id"}:
+        key = data["id"]
+        if not isinstance(key, str) or not q.db.execute(
+            "UPDATE pilots SET stage='Source changed',addition=NULL WHERE id=? AND stage='Publishing'",
+            (key,)).rowcount:
+            raise ValueError
+        q.db.execute("UPDATE jobs SET state='blocked' WHERE id=?", (key,))
+        q.db.execute("INSERT INTO events VALUES (?,?,?)", (key, "Source changed", time.time()))
+        return {}
     if op == "published" and set(data) == {"op", "id", "pr"}:
         if type(data["pr"]) is not int or not 0 < data["pr"] < 2**31:
             raise ValueError

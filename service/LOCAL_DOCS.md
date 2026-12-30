@@ -8,7 +8,7 @@ subscription sessions are unaffected.
 
 ## Setup
 
-1. Install jobs.py, pilot.py, publish_docs.py and the matching README.md from
+1. Install jobs.py, metrics.py, pilot.py, publish_docs.py and the matching README.md from
    service/ in /opt/factory-jobs/service, root-owned. Keep a backup. Stop
    admission and let running jobs finish before restarting factory-jobs.
    SQLite adds a pilots table on startup. Pending instructions persist there.
@@ -37,6 +37,8 @@ subscription sessions are unaffected.
 Pause holds publication only. Cancel stops local generation or discards a
 verified patch before claim. Retry creates a fresh run for a failed or stopped
 job. Local success means verification succeeded. Only the PR link proves delivery.
+If the README digest changes before the first GitHub write, the job is blocked.
+Refresh the reviewed worker README from main before retrying with a new run.
 A crash after claim deliberately leaves Publishing. Inspect the matching
 factory-pilot/docs-* branch and PR before any manual reconciliation. Never
 blindly reset or replay a claimed run. Remove the enable file to stop new
@@ -56,7 +58,9 @@ not an automatic retry. Queue.tla covers the separate single-worker invariant.
 Install factory-local-model.service under /etc/systemd/system after placing the
 verified Linux CPU binary and libraries under /opt/factory-ollama/{bin,lib}
 and the checksummed model under /opt/factory-ollama/models. Keep binaries and
-model files root-owned. Run systemctl daemon-reload and enable the local
+model files root-owned. For Ollama 0.40.25 include bin/ollama,
+lib/ollama/llama-server and lib/ollama/*.so* and pre-create models/manifests-v2
+before starting with a read-only model directory. Run systemctl daemon-reload and enable the local
 model service. Check the loopback endpoint for the expected model. Never
 expose that port to the network. The shared i5 requires trusted local users.
 
