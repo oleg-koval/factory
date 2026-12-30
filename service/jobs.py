@@ -19,6 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import provider
+import pilot
 import worker
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -63,6 +64,7 @@ class Queue:
             CREATE TABLE IF NOT EXISTS job_routes (job_id TEXT PRIMARY KEY, route TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS events (id TEXT, state TEXT, at REAL);
         """)
+        self.db.execute(pilot.SCHEMA)
         with self.db:
             for row in self.db.execute("SELECT id FROM jobs WHERE state='running'").fetchall():
                 self.transition(row["id"], "interrupted")
@@ -88,13 +90,40 @@ class Queue:
                     "model_configured": model_configured(self.db),
                     "counts": dict(self.db.execute("SELECT state,count(*) FROM jobs GROUP BY state")),
                 }
+            if data.get("op") in ("pause", "resume", "cancel", "claim-docs", "published"):
+                return pilot.control(self, data)
             key = data.get("id")
             if not isinstance(key, str) or not NAME.fullmatch(key):
                 raise ValueError("invalid job id")
             job = self.db.execute("SELECT * FROM jobs WHERE id=?", (key,)).fetchone()
+            if data.get("op") == "retry" and set(data) == {"op","id","number"}:
+                if type(data["number"]) is not int or not 0 < data["number"] < 2**63:
+                    raise ValueError
+                source = self.db.execute("""SELECT p.instruction FROM pilots p JOIN jobs j ON p.id=j.id
+                    WHERE j.rowid=? AND j.state IN ('failed','timeout','interrupted','blocked')""",
+                    (data["number"],)).fetchone()
+                if not source:
+                    raise ValueError("not retryable")
+                data = {"op":"submit","id":key,"task":"pilot","instruction":source[0]}
+            if data.get("op") == "submit" and data.get("task") == "pilot":
+                if not pilot.ENABLED.is_file() or not re.fullmatch("docs-[a-f0-9]{32}", key):
+                    raise ValueError("disabled or invalid pilot")
+                if set(data) != {"op", "id", "task", "instruction"}:
+                    raise ValueError("invalid pilot")
+                text = pilot.validate(data["instruction"])
+                if job:
+                    match = self.db.execute("SELECT 1 FROM pilots WHERE id=? AND instruction=?", (key,text))
+                    if not match.fetchone():
+                        raise ValueError("conflicting retry")
+                else:
+                    if self.db.execute("SELECT count(*) FROM jobs WHERE task='pilot' AND state IN ('queued','running')").fetchone()[0] >= 3:
+                        raise ValueError("pilot capacity")
+                    self.db.execute("INSERT INTO pilots(id,instruction,stage) VALUES (?,?,'Queued')", (key,text))
+                    self.db.execute("INSERT INTO job_routes VALUES (?, 'direct-pi')", (key,))
+                data = {"op":"submit","id":key,"task":"pilot"}
             if data.get("op") == "submit" and set(data) == {"op", "id", "task"}:
                 task = data["task"]
-                if task not in ("proof", "preflight", "inspect", "implement"):
+                if task not in ("proof", "preflight", "inspect", "implement", "pilot"):
                     raise ValueError("unknown task")
                 if job and task != job["task"]:
                     raise ValueError("id already used for another task")
@@ -124,13 +153,19 @@ class Queue:
                     self.db.execute("INSERT INTO jobs VALUES (?,?,'queued',?,NULL,NULL)", (key, task, now))
                     self.db.execute("INSERT INTO events VALUES (?,'queued',?)", (key, now))
                     self.ready.notify()
+                    if task == "pilot":
+                        return {"id": key, "state": "queued", "task": task,
+                                "number": self.db.execute("SELECT rowid FROM jobs WHERE id=?", (key,)).fetchone()[0]}
                     return {"id": key, "state": "queued", "task": task}
             elif data != {"op": "get", "id": key}:
                 raise ValueError("invalid request")
             if not job:
                 raise ValueError("unknown job")
             history = self.db.execute("SELECT state,at FROM events WHERE id=? ORDER BY rowid", (key,))
-            return dict(job, events=[dict(row) for row in history])
+            info = dict(job, events=[dict(row) for row in history])
+            if job["task"] == "pilot":
+                info["number"] = self.db.execute("SELECT rowid FROM jobs WHERE id=?", (key,)).fetchone()[0]
+            return info
 
     def take(self):
         with self.ready, self.db:
@@ -146,8 +181,10 @@ class Queue:
     def work(self, execute):
         while True:
             key, task = self.take()
-            outcome = execute(key, task)
+            outcome = pilot.run(self, key) if task == "pilot" else execute(key, task)
             with self.ready, self.db:
+                if task == "pilot" and self.db.execute("SELECT stage FROM pilots WHERE id=?", (key,)).fetchone()[0] == "Cancelled":
+                    outcome = "blocked"
                 self.transition(key, outcome)
             print(json.dumps({"id": key, "task": task, "state": outcome}), flush=True)
 
