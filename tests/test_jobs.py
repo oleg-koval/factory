@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import chdir
 from pathlib import Path
 from unittest.mock import patch
 
@@ -26,6 +27,73 @@ class JobTests(unittest.TestCase):
     def close(self):
         self.q.db.close()
         self.q.lock.close()
+
+    def test_investigation_checkout(self):
+        import investigation
+
+        repo = self.home / "repo"
+        repo.mkdir()
+
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(repo), *args])
+
+        git("init", "-q")
+        git("remote", "add", "origin", "https://github.com/oleg-koval/factory.git")
+        (repo / "service").mkdir()
+        for name in investigation.FILES:
+            (repo / "service" / name).write_text("raise RuntimeError('never run')\n")
+        target = repo / "service/jobs.py"
+        target.write_text("queue_limit = 3\n")
+        (repo / ".env").write_text("excluded")
+        git("add", ".")
+        git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "test: source")
+        target.write_text("dirty")
+        root = self.home / "checkout"
+        with chdir(repo):
+            investigation.export(root)
+        self.assertFalse((root / ".env").exists())
+        self.enterContext(patch.object(investigation, "ROOT", root))
+        self.enterContext(patch.object(investigation, "OWNER", os.getuid()))
+        self.enterContext(patch.object(jobs.assistant, "ENABLED", self.home / "owner"))
+        self.assertEqual(self.q.request({"op":"investigation"}), {})
+        for path in [*root.rglob("*"),root]:
+            path.chmod(0o500 if path.is_dir() else 0o400)
+            self.addCleanup(path.chmod,0o700)
+        profile = self.q.request({"op":"investigation"})
+        self.assertEqual(profile["revision"], git("rev-parse","HEAD").decode().strip())
+        data = {"op":"describe", "nonce":"a"*32, "brief":"queue_limit", "project":investigation.REPO,
+                "goal":"Investigate", "seconds":60, "source":profile["token"]}
+        for change in ({"goal":"Plan"}, {"project":"owner/other"}, {"path":"../other"}, {"source":"0"*32}):
+            with self.assertRaises(ValueError):
+                self.q.request(data | change)
+        result = self.q.request(data)
+        key, _ = self.q.take()
+        with patch("pilot.generate", return_value="Three") as generate:
+            outcome = jobs.assistant.run(self.q,key)
+            prompt = generate.call_args.args[2]
+            self.assertIn("queue_limit = 3", prompt)
+            self.assertNotIn("dirty", prompt)
+            self.assertNotIn("excluded", prompt)
+        with self.q.db:
+            self.q.transition(key,outcome)
+        answer = self.q.request({"op":"answer","number":result["number"]})
+        self.assertEqual(answer["sources"],["service/jobs.py:1-1"])
+        self.assertNotIn("source",answer)
+        self.assertEqual(self.q.request(data)["state"],"succeeded")
+        self.q.request(data | {"nonce":"b"*32})
+        key, _ = self.q.take()
+        path = root / "service/jobs.py"
+        path.chmod(0o600)
+        path.write_text("changed")
+        path.chmod(0o400)
+        with patch("pilot.generate") as generate:
+            self.assertEqual(jobs.assistant.run(self.q,key),"blocked")
+            generate.assert_not_called()
+        (root / "service").chmod(0o700)
+        path.unlink()
+        path.symlink_to(target)
+        (root / "service").chmod(0o500)
+        self.assertEqual(investigation.profile(),{})
 
     def test_private_answer(self):
         data = {"op":"describe", "nonce":"a"*32, "brief":"Compare two designs", "project":"",

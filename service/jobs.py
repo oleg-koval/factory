@@ -94,7 +94,7 @@ class Queue:
                 except OSError as error:
                     raise ValueError("sandbox unavailable") from error
         with self.ready, self.db:
-            if data.get("op") in ("describe", "answer"):
+            if data.get("op") in ("describe", "answer", "investigation"):
                 return assistant.request(self, data)
             if data == {"op": "health"}:
                 return {
