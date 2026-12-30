@@ -28,6 +28,21 @@ class JobTests(unittest.TestCase):
         self.q.db.close()
         self.q.lock.close()
 
+    def test_issue_socket_limit(self):
+        from io import BytesIO
+        from types import SimpleNamespace
+
+        self.enterContext(patch.object(jobs.assistant, "ENABLED", self.home / "owner"))
+        data = {"op":"describe", "nonce":"c"*32, "brief":"🚀"*4000, "project":"a/b",
+                "goal":"Plan", "seconds":60}
+        def submit(line):
+            handler = SimpleNamespace(server=SimpleNamespace(jobs=self.q), rfile=BytesIO(line), wfile=BytesIO())
+            jobs.Handler.handle(handler)
+            return json.loads(handler.wfile.getvalue())
+        line = json.dumps(data).encode() + b"\n"
+        self.assertIn("error", submit(b" "*49152 + line))
+        self.assertEqual(submit(line)["state"], "queued")
+
     def test_issue_sources(self):
         import investigation as inv
 

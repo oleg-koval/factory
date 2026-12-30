@@ -91,7 +91,7 @@ python3 service/client.py submit runtime-1 preflight
 ```
 
 The protocol is one newline-terminated JSON object per connection, at most
-16384 bytes. For example, `{"op":"submit","id":"check-1","task":"proof"}`.
+49152 bytes. For example, `{"op":"submit","id":"check-1","task":"proof"}`.
 Health reports counts, concurrency and provider readiness. Preflight checks
 Pi version and the Zeroshot graph without spending tokens. Proof runs the
 terminal gate examples. Each ID identifies one job forever. Repeated submissions
