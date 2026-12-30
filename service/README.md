@@ -10,15 +10,38 @@ For local Pi repairs with repository and test allowlists, see [Sandbox repairs](
 
 ## Private text tasks
 
-Install assistant.py beside jobs.py and the local Pi runtime. Enable with
+Install assistant.py and investigation.py beside jobs.py and the local Pi runtime. Enable with
 the root-owned /etc/factory-jobs/local-answers.enabled flag. Removing the
 flag blocks new and queued work. In-flight generation is time bounded.
 The console submits a plan, review or investigation with a 60, 180 or 300
-second inference limit. Project is a label only. Pi uses local Qwen with
-tools disabled in a temporary directory. No checkout or publication occurs.
+second inference limit. Project is a label by default. Pi uses local Qwen with
+tools disabled in a temporary directory. No publication occurs.
 Requests and answers persist in the private SQLite ledger. Keep secrets out.
 The trusted socket can retrieve successful answers by job number. Job history
 and metrics contain no prompt or response text.
+
+## Optional read-only investigation
+
+On a trusted Mac at a verified public Factory commit, run
+`python3 -I service/investigation.py /tmp/factory-source` with a fresh output path.
+Check HEAD against the upstream commit and review the exported files before
+enabling. The sparse checkout contains only the five service files in
+investigation.FILES and a manifest. Git reads regular blobs at HEAD without
+checkout filters, uncommitted changes, .git, hooks or credentials.
+
+Install as /etc/factory-jobs/investigation with root:factory-jobs ownership,
+0550 directories and 0440 files. Keep the parent root-controlled. Stage a
+complete new directory and rename it into place. Remove the directory to
+disable. A changed or missing profile blocks queued investigations and
+withholds in-flight results. Removal does not interrupt inference or erase
+earlier answers. No network fetch takes place on i5.
+
+Only Investigate can opt in. Each job verifies the pinned checkout and
+selects up to four 14-line blocks by keyword overlap within 5200 bytes.
+Tool-free Pi receives just those excerpts and the question in an empty
+workspace. Source text is untrusted. Answers may quote it and are retained
+privately alongside the revision and the ranges supplied. Those references
+record the model input, not a guarantee of accuracy. Use precise names.
 
 ## Review a task with your subscription
 
