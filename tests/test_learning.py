@@ -60,6 +60,15 @@ class LearningTest(unittest.TestCase):
         self.assertFalse(learning.matches(draft, {"input": {}, "actual": {"review": True}}))
         self.assertTrue(learning.matches(draft, {"input": self.case["input"], "actual": {"review": True}}))
 
+    def test_sandbox_jobs_have_no_milestone_receipt(self):
+        raw = json.dumps({"action": "implement", "runner": "local-sandbox-v1"}).encode()
+        key = hashlib.sha256(raw).hexdigest()
+        (self.home / (key + ".json")).write_bytes(raw)
+        with self.conn:
+            self.conn.execute("INSERT INTO jobs VALUES (?, 'implement', 'failed')", (key,))
+        fields = {"cohort": "live", "evidence": "job:" + key}
+        self.assertFalse(learning.verified(self.conn, self.home, self.first, fields))
+
     def test_smoke_before_live_does_not_hide_recurrence(self):
         second = self.run_dir("two")
         receipt = second / "receipts.md"

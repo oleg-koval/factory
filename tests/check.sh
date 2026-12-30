@@ -166,6 +166,7 @@ python3 -c "import ast;ast.parse(open('$root/scripts/gate.py').read())" || f "ga
 python3 -c "import ast;ast.parse(open('$root/scripts/status.py').read())" || f "status.py does not parse"
 python3 "$root/tests/test_lessons.py" || f "lesson recurrence checks failed"
 python3 "$root/tests/test_jobs.py" || f "private job service failed"
+python3 "$root/tests/test_sandbox.py" || f "sandbox approvals failed"
 python3 "$root/tests/test_provider.py" || f "provider controls failed"
 python3 "$root/tests/test_subscription.py" || f "subscription operator checks failed"
 python3 "$root/tests/test_agent.py" || f "AgentOS client failed"

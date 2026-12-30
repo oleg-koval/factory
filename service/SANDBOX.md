@@ -1,0 +1,90 @@
+# Local sandbox repairs
+
+Use this for small, reviewed Python changes with a known failing unittest.
+The existing single worker accepts an `implement` approval with the
+`local-sandbox-v1` runner. This path uses tool-free local Pi with Qwen,
+no hosted provider, no GitHub credentials and no publisher. The console
+shows activity. Only the trusted operator registers jobs. Missing policy,
+unknown runners and missing Bubblewrap fail closed.
+
+## Prepare a reproducible example
+
+From a trusted Factory checkout with a GitHub origin ending in .git, run
+
+```sh
+id=$(python3 service/sandbox.py /tmp/factory-example \
+  --target tests/fixtures/sandbox/limit.py --first 5 --last 5 \
+  --test tests/fixtures/sandbox/cases.py --case Limits.test_at_capacity \
+  --brief 'Return true only when active is strictly less than limit. Replace the return statement with one return statement.')
+```
+
+For another repository run the same trusted script by absolute path inside
+that checkout. Use a new private output directory. The packer reads regular
+UTF-8 files from HEAD, ignoring working tree edits. Set an inclusive line
+range in one LF-terminated Python file. Use repeated `--include path` for
+support files. Optionally select the test file from a reviewed regression
+commit with `--test-commit FULL_SHA`. The limit is 64 files and 512 KiB
+serialized. Never include secrets. The brief and the edit region plus up to
+eight lines on each side are passed to local inference.
+
+The Python suite must run offline with the standard library. The loader
+imports the selected test module and runs its unittest suite. Exactly one
+assertion failure in the named method must occur on the base, with no
+errors, skips or expected failures. A missing test, an unrelated failure,
+a successful baseline or a timeout produces no patch. The changed copy must
+pass the suite including the named method. Use ordinary test methods for
+the failing case, without subtests.
+
+## Register and run
+
+Review the original repository, commit IDs, file contents, test, allowed
+lines, brief and SHA-256 out of band. The remote URL is a label, not proof
+of origin. The generated sandbox.json is a proposed policy only. The
+operator independently approves a GitHub repository, test path and exact
+manifest digest. Every digest covers the complete snapshot and request.
+
+```json
+{"owner/repo":{"tests/test_example.py":["FULL_MANIFEST_SHA256"]}}
+```
+
+Transfer the reviewed files privately. On the worker verify the digest
+against the original ID, install the manifest and merge only the reviewed
+entry into the root-owned policy. For a first installation only, from the
+transferred directory with id set to the approved digest, run
+
+```sh
+echo "$id  $id.json" | sha256sum --check - &&
+sudo install -o root -g factory-jobs -m 0640 "$id.json" /etc/factory-jobs/ &&
+sudo test ! -e /etc/factory-jobs/sandbox.json &&
+sudo install -o root -g factory-jobs -m 0640 sandbox.json /etc/factory-jobs/sandbox.json
+python3 /opt/factory-jobs/service/client.py submit "$id" implement
+python3 /opt/factory-jobs/service/client.py get "$id"
+```
+
+AgentOS can submit the same ID with `factory-job submit "$id" implement`.
+Replaying the same ID returns the existing job. On success inspect
+`/var/lib/factory-jobs/work/ID/candidate.patch` as untrusted text. Review
+and apply it only against the pinned source in a disposable checkout.
+The tests and supporting files are never included in the edit. No automatic
+commit, push, draft PR or merge is performed.
+
+## Isolation and rollback
+
+Use the single-worker systemd limits, Linux user namespaces, Debian 13,
+Python 3.12+, prlimit, the local Pi runtime from LOCAL_DOCS.md and root-owned
+Bubblewrap at /opt/factory-tools/bin/bwrap. Install sandbox.py alongside
+jobs.py, pilot.py and learning.py. Test on a staging copy under the worker
+account with `FACTORY_SANDBOX_TEST=1 python3 -IB tests/test_sandbox.py SandboxTests.test_linux_isolation_and_real_suite`.
+
+Each test starts in a new namespace with a read-only snapshot and runtime,
+private devices, loopback only, no host environment or worker socket, and
+64 MiB of temporary storage. Each suite has 30 seconds wall time and
+per-process limits of 15 CPU seconds and 512 MiB address space. Pi has
+a separate 300-second timeout. Test code and edited code share an interpreter.
+A malicious program could misreport results. Treat the patch as a proposal
+requiring independent review. This is for trusted repositories.
+
+Remove an entry to stop new admissions. The worker rechecks before each
+stage and before writing a patch. Revocation does not kill a running
+subprocess. Drain the queue before restoring previous worker files and
+restarting factory-jobs.service. Preserve the ledger and review artifacts.

@@ -62,11 +62,11 @@ def configure(home):
             "LANG": "C.UTF-8", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
 
 
-def generate(work, env, prompt, stop, *, code=False):
+def generate(work, env, prompt, stop, *, code=False, system=None):
     cmd = ["pi", "--provider", "factory-local", "--model", MODEL, "--no-tools", "--no-context-files",
            "--no-mcp", "--no-extensions", "--no-skills", "--no-session", "--no-prompt-templates",
            "--no-themes", "--thinking", "off", "--system-prompt",
-           "Return only the requested Python exception handler." if code else
+           system or "Return only the requested Python exception handler." if code else
            "Write one accurate plain English documentation paragraph, 1 or 2 sentences, under 400 characters. "
            "Return only prose. No Markdown, links, code, headings or quotes. Never include a secret. Never discuss costs, models, tokens or pricing. A separate verified note covers those topics.", "-p"]
     with subprocess.Popen(cmd, cwd=work, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,

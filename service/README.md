@@ -6,6 +6,8 @@ Use SSH to invoke the client. Never forward the socket to untrusted clients.
 
 For AgentOS setup and reviewed regression drafts, see [Agent access and learning](agents.md).
 
+For local Pi repairs with repository and test allowlists, see [Sandbox repairs](SANDBOX.md).
+
 ## Review a task with your subscription
 
 Use your own Linux terminal as the trusted operator, outside the queue.
@@ -86,7 +88,7 @@ budget policy and restricted network access. The sandbox cannot contact the
 provider directly. The host relay handles authorized requests. Use only
 trusted repositories and reviewed input.
 
-Jobs run the existing linked-worktree and scope checks. Implement runs only
+These milestone packs run the existing linked-worktree and scope checks. Implement runs only
 the phase 4 implementation helper. A successful job means that step exited
 successfully. Factory still owns regression proof, commits, review and delivery.
 Treat all artifacts under `/var/lib/factory-jobs/work/ID` as untrusted.

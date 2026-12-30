@@ -31,7 +31,7 @@ def verified(db, approvals, run, fields):
     if hashlib.sha256(raw).hexdigest() != key:
         return False
     spec = json.loads(raw)
-    return spec["action"] == "implement" and spec["state"]["slug"] == run.name
+    return spec["action"] == "implement" and "runner" not in spec and spec["state"]["slug"] == run.name
 
 
 def propose(case, runs, database, approvals):
