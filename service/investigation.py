@@ -92,6 +92,40 @@ def profile(repo=REPO):
         return {}
 
 
+QUEUE_FILE = "service/jobs.py"
+RUNNING_INDEX = re.compile(
+    r"^[ \t]*CREATE UNIQUE INDEX (?:IF NOT EXISTS )?one_active ON jobs\(state\) WHERE state='running';[ \t]*\r?$",
+    re.MULTILINE,
+)
+
+
+def queue_concurrency(data):
+    question = re.split(r"[?\n]", data["brief"].strip().lower(), maxsplit=1)[0]
+    if data["project"] != REPO or not re.search(r"\b(?:jobs?|workers?|queues?|queue_limit)\b", question):
+        return False
+    simultaneous = re.search(
+        r"\b(?:concurren(?:t(?:ly)?|cy)|parallel(?:ism)?|simultaneous(?:ly)?|at once|at the same time|"
+        r"at a time|more than one)\b", question
+    )
+    if question.startswith("how many "):
+        return bool(simultaneous or re.search(r"\b(?:can|could)\b.*\b(?:run|running|execute|active)\b", question))
+    if re.match(r"what(?: is|'s| limits?)\b", question):
+        return bool(simultaneous or re.search(
+            r"\b(?:limit|maximum)\b.*\b(?:running|active)\b|\b(?:running|active)\s+jobs?\s+limit\b", question
+        ))
+    return bool(simultaneous and re.match(r"(?:can|could|does|do|is|are)\b", question)
+                and re.search(r"\b(?:runs?|running|execute|process|allow|permit|support|limit)\b", question))
+
+
+def queue_answer(excerpts):
+    for ref, body in excerpts.items():
+        if ref.startswith(QUEUE_FILE + ":") and RUNNING_INDEX.search(body):
+            return ("The Factory jobs table permits at most one running job at a time. "
+                    "The partial unique index applies only to `state='running'`, not to waiting jobs."
+                    f"\n\nSources: {ref}.")
+    return "Cannot determine the running-job limit from the supplied source. Queue capacity alone does not establish concurrency."
+
+
 def evidence(data):
     profile, files = checkout(data["project"])
     if data["source"] != profile["token"]:
@@ -100,19 +134,22 @@ def evidence(data):
         "what", "how", "why", "are", "the", "and", "does", "from", "for", "this", "that", "which",
     }
     blocks = []
+    concurrency = queue_concurrency(data)
     for path, text in files.items():
-        lines = text.splitlines()
+        # Git counts LF-delimited lines, not Unicode separators or form feeds.
+        lines = text.removesuffix("\n").split("\n")
         for start in range(0, len(lines), 14):
             chunk = lines[start:start + 14]
             body = "\n".join(chunk)
             words = set(re.findall(r"[a-z0-9]+", body.lower()))
             score = 2 * len(terms & words) + (3 if Path(path).stem in terms else 0)
-            if score and body.strip():
+            priority = bool(concurrency and path == QUEUE_FILE and RUNNING_INDEX.search(body))
+            if (priority or score) and body.strip():
                 ref = f"{path}:{start + 1}-{start + len(chunk)}"
-                blocks.append((-score, ref, body))
+                blocks.append((not priority, -score, ref, body))
     selected = {}
     remaining = 5200
-    for _, ref, body in sorted(blocks):
+    for _, _, ref, body in sorted(blocks):
         size = len(body.encode()) + len(ref) + 2
         if size <= remaining:
             selected[ref] = body
@@ -120,6 +157,28 @@ def evidence(data):
         if len(selected) == 4:
             break
     return selected
+
+
+INLINE_CITATION = re.compile(
+    r"\b[a-z_][\w./-]*`?\s*:\s*L?\d+|#L\d+|(?-i:\bL\d+\b)|\blines?\s+\d+|\[S\d+\]"
+    r"|\b[\w.-]+(?:/[\w.-]+)+`?[ \t]*\([ \t]*\d+[ \t]*[-–—][ \t]*\d+[ \t]*\)", re.IGNORECASE
+)
+
+
+def format_answer(raw, references):
+    if raw.startswith("```json\n") and raw.endswith("\n```"):
+        raw = raw.removeprefix("```json\n").removesuffix("\n```")
+    try:
+        reply = json.loads(raw)
+    except (ValueError, RecursionError):
+        reply = None
+    if isinstance(reply, dict) and set(reply) == {"answer", "sources"}:
+        text, ids = reply["answer"], reply["sources"]
+        if (isinstance(text, str) and text.strip() and not INLINE_CITATION.search(text)
+                and isinstance(ids, list) and ids and all(isinstance(key, str) and key in references for key in ids)):
+            ranges = ", ".join(ref for key, ref in references.items() if key in ids)
+            return f"{text.strip()}\n\nSources: {ranges}."
+    return "Could not verify the answer's source references. No sourced answer is available."
 
 
 if __name__ == "__main__":

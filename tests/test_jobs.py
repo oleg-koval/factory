@@ -6,7 +6,8 @@ import sys
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import chdir
+from contextlib import chdir, closing, redirect_stderr, redirect_stdout
+from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
@@ -87,7 +88,18 @@ class JobTests(unittest.TestCase):
         for name in investigation.FILES:
             (repo / "service" / name).write_text("raise RuntimeError('never run')\n")
         target = repo / "service/jobs.py"
-        target.write_text("queue_limit = 3\n")
+        index = "CREATE UNIQUE INDEX one_active ON jobs(state) WHERE state='running';"
+        schema = f"-- queue_limit = 3\nCREATE TABLE jobs (id INTEGER PRIMARY KEY, state TEXT);\n{index}\n"
+        target.write_text(schema)
+        with closing(sqlite3.connect(":memory:")) as db, db:
+            db.executescript(schema + "INSERT INTO jobs(state) VALUES ('queued'), ('queued'), ('queued');")
+            db.execute("UPDATE jobs SET state='running' WHERE id=1")
+            with self.assertRaises(sqlite3.IntegrityError):
+                db.execute("UPDATE jobs SET state='running' WHERE id=2")
+            self.assertEqual(dict(db.execute("SELECT state,count(*) FROM jobs GROUP BY state")),
+                             {"queued": 2, "running": 1})
+            db.execute("UPDATE jobs SET state='done' WHERE id=1")
+            db.execute("UPDATE jobs SET state='running' WHERE id=2")
         (repo / ".env").write_text("excluded")
         git("add", ".")
         git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "test: source")
@@ -105,25 +117,62 @@ class JobTests(unittest.TestCase):
             self.addCleanup(path.chmod,0o700)
         profile = self.q.request({"op":"investigation"})
         self.assertEqual(profile["revision"], git("rev-parse","HEAD").decode().strip())
-        data = {"op":"describe", "nonce":"a"*32, "brief":"queue_limit", "project":investigation.REPO,
-                "goal":"Investigate", "seconds":60, "source":profile["token"]}
+        data = {"op":"describe", "nonce":"a"*32, "brief":"What statement defines one_active? (private)",
+                "project":investigation.REPO, "goal":"Investigate", "seconds":60, "source":profile["token"]}
         for change in ({"brief":"a"*4001}, {"goal":"Fix"}, {"project":"owner/other"}, {"path":"../other"}, {"source":"0"*32}):
             with self.assertRaises(ValueError):
                 self.q.request(data | change)
-        result = self.q.request(data)
-        key, _ = self.q.take()
-        with patch("pilot.generate", return_value="Three") as generate:
-            outcome = jobs.assistant.run(self.q,key)
+
+        good = f"The index is declared by `{index}`"
+        bad = f"The index is declared by `{index}` (service/jobs.py:2)."
+        def stored_answer(nonce, reply):
+            result = self.q.request(data | {"nonce": nonce * 32})
+            taken = self.q.take()
+            output = StringIO()
+            with (patch.object(self.q, "take", side_effect=[taken, StopIteration]),
+                  patch("pilot.generate", return_value=reply) as generate,
+                  redirect_stdout(output), redirect_stderr(output), self.assertRaises(StopIteration)):
+                self.q.work(None)
+            self.assertEqual(json.loads(output.getvalue()), {"id": taken[0], "task": "assistant", "state": "succeeded"})
             prompt = generate.call_args.args[2]
+            self.assertIn(index, prompt)
             self.assertIn("queue_limit = 3", prompt)
+            self.assertIn("S1 (service/jobs.py)", prompt)
+            self.assertNotIn("service/jobs.py:1-3", prompt)
+            self.assertIn("Queue capacity is not execution concurrency", generate.call_args.kwargs["system"])
             self.assertNotIn("dirty", prompt)
             self.assertNotIn("excluded", prompt)
+            self.assertNotIn(data["brief"], output.getvalue())
+            self.assertNotIn(index, output.getvalue())
+            answer = self.q.request({"op":"answer", "number":result["number"]})
+            self.assertEqual(answer["sources"], ["service/jobs.py:1-3"])
+            self.assertEqual(answer["revision"], profile["revision"])
+            self.assertNotIn("source", answer)
+            return answer["answer"]
+
+        rejected = stored_answer("a", json.dumps({"answer": bad, "sources": ["S1"]}))
+        self.assertNotIn("service/jobs.py:2", rejected)
+        self.assertNotIn(good, rejected)
+        self.assertIn("Could not verify", rejected)
+        self.assertNotIn("service/jobs.py:1-3", rejected)
+        supported = stored_answer("c", json.dumps({"answer": good, "sources": ["S1"]}))
+        self.assertEqual(supported, f"{good}\n\nSources: service/jobs.py:1-3.")
+        unknown = stored_answer("d", json.dumps({"answer": good, "sources": ["S9"]}))
+        self.assertNotIn(good, unknown)
+        self.assertNotIn("S9", unknown)
+        self.assertEqual(self.q.request(data)["state"], "succeeded")
+
+        empty = self.q.request(data | {"nonce": "e" * 32, "brief": "nonexistentterm"})
+        key, _ = self.q.take()
+        with patch("pilot.generate") as generate:
+            outcome = jobs.assistant.run(self.q, key)
+            generate.assert_not_called()
         with self.q.db:
-            self.q.transition(key,outcome)
-        answer = self.q.request({"op":"answer","number":result["number"]})
-        self.assertEqual(answer["sources"],["service/jobs.py:1-1"])
-        self.assertNotIn("source",answer)
-        self.assertEqual(self.q.request(data)["state"],"succeeded")
+            self.q.transition(key, outcome)
+        answer = self.q.request({"op": "answer", "number": empty["number"]})
+        self.assertEqual(answer["sources"], [])
+        self.assertIn("No matching source lines", answer["answer"])
+
         self.q.request(data | {"nonce":"b"*32})
         key, _ = self.q.take()
         path = root / "service/jobs.py"
@@ -138,6 +187,67 @@ class JobTests(unittest.TestCase):
         path.symlink_to(target)
         (root / "service").chmod(0o500)
         self.assertEqual(investigation.profile(),{})
+
+    def test_investigation_rejects_empty_refs_and_inline_pinpoints(self):
+        import investigation as inv
+
+        refs = {"S1": "service/jobs.py:71-84"}
+        for text, ids in (
+            ("The queue capacity is three.", []),
+            ("See service/jobs.py (L71–L74).", ["S1"]),
+            ("See service/jobs.py (999–1000).", ["S1"]),
+            ("See [job code](/blob/main/service/jobs.py#L71-L74).", ["S1"]),
+            ("See `service/jobs.py`:71–74.", ["S1"]),
+        ):
+            with self.subTest(text=text):
+                rendered = inv.format_answer(json.dumps({"answer": text, "sources": ids}), refs)
+                self.assertIn("Could not verify", rendered)
+                self.assertNotIn(text, rendered)
+        prose = "The supported values are integers (999–1000)."
+        rendered = inv.format_answer(json.dumps({"answer": prose, "sources": ["S1"]}), refs)
+        self.assertEqual(rendered, f"{prose}\n\nSources: service/jobs.py:71-84.")
+
+    def test_factory_investigation_answers_running_limit_from_source_only(self):
+        import investigation as inv
+
+        self.enterContext(patch.object(jobs.assistant, "ENABLED", self.home / "owner"))
+        profile = {"token": "a" * 32, "revision": "b" * 40}
+        self.assertFalse(inv.queue_concurrency({"project": inv.REPO, "brief": "What is the Factory queue’s job limit?"}))
+        index = "CREATE UNIQUE INDEX IF NOT EXISTS one_active ON jobs(state) WHERE state='running';"
+        reply = json.dumps({"answer": "Three jobs can run concurrently.", "sources": ["S1"]})
+        for nonce, question, constraint, expected in (
+            ("a", "How many Factory jobs can be running?", index, "at most one"),
+            ("b", "Can Factory workers run jobs in parallel?", "", "Cannot determine"),
+            ("c", "What is the Factory queue's concurrency limit?", "-- " + index, "Cannot determine"),
+            ("d", "What is the Factory queue’s running job limit?", "", "Cannot determine"),
+        ):
+            with self.subTest(question=question):
+                # Many matching chunks must not crowd the constraint out of the evidence budget.
+                code = "-- jobs can run queued workers in parallel\n" * 84 + constraint + "\n"
+                files = {"service/jobs.py": code, "service/assistant.py": index}
+                with (patch.object(inv, "checkout", return_value=(profile, files)),
+                      patch("pilot.generate", return_value=reply) as generate):
+                    result = self.q.request({"op": "describe", "nonce": nonce * 32, "brief": question,
+                                             "project": inv.REPO, "goal": "Investigate", "seconds": 60,
+                                             "source": profile["token"]})
+                    key, _ = self.q.take()
+                    with self.q.db:
+                        self.q.transition(key, jobs.assistant.run(self.q, key))
+                    answer = self.q.request({"op": "answer", "number": result["number"]})
+                self.assertFalse(generate.called, "direct concurrency inquiries must not invoke generation")
+                self.assertIn(expected, answer["answer"])
+                self.assertNotIn("Three jobs can run concurrently", answer["answer"])
+                if nonce == "a":
+                    self.assertIn("service/jobs.py:85-85", answer["answer"])
+                    self.assertIn("service/jobs.py:85-85", answer["sources"])
+
+    def test_source_ranges_count_physical_lf_lines(self):
+        import investigation as inv
+
+        text = "# same\fphysical\u2028line\n" * 13 + "# exactterm\n# following\n"
+        data = {"project": inv.REPO, "source": "pinned", "brief": "exactterm"}
+        with patch.object(inv, "checkout", return_value=({"token": "pinned"}, {"service/jobs.py": text})):
+            self.assertEqual(inv.evidence(data), {"service/jobs.py:1-14": text.split("# following")[0].removesuffix("\n")})
 
     def test_private_answer(self):
         data = {"op":"describe", "nonce":"a"*32, "brief":"Compare two designs", "project":"",
