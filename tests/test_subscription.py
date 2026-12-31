@@ -251,5 +251,73 @@ class ReceiptLabTest(unittest.TestCase):
                 self.owner.perform(self.task, receipt_lab=True)
 
 
+class SessionProgressTests(unittest.TestCase):
+    def setUp(self):
+        import owner_session as owner
+        self.owner = owner
+        self.console = self.enterContext(patch("builtins.print"))
+        self.tty = self.enterContext(patch.object(sys.stdin, "isatty", return_value=False))
+        self.input = self.enterContext(patch("builtins.input", return_value="RUN"))
+        self.process = self.enterContext(patch.object(subprocess, "Popen"))
+        self.link = self.process.return_value.__enter__.return_value
+        self.link.stdout.readline.side_effect = ['{"brief":"private text"}', "saved"]
+
+    def handle(self, task, progress):
+        self.owner.confirm_run("Confirm", progress)
+        return {"answer": "result"}
+
+    def test_v2_status_messages_are_fixed_and_ordered(self):
+        profile = "a" * 64
+        self.assertEqual(self.owner.relay(self.handle, v2=True, profile=profile), 0)
+        self.assertTrue(self.process.call_args.args[0][-1].endswith("--v2 " + profile))
+        self.assertEqual([json.loads(call.args[0]) for call in self.link.stdin.write.call_args_list],
+                         [{"state":"confirming"}, {"state":"running"}, {"answer":"result"}])
+
+    def test_decline_sends_only_confirmation_phase(self):
+        self.input.return_value = "stop"
+        self.assertEqual(self.owner.relay(self.handle, v2=True), 3)
+        self.link.stdin.write.assert_called_once_with('{"state":"confirming"}\n')
+
+    def test_reject_profile_in_native_session(self):
+        with self.assertRaises(ValueError):
+            self.owner.perform({"profile": "a"*64, "goal": "Review"})
+        self.input.assert_not_called()
+
+    def test_unavailable_focus_marker_still_confirms_once(self):
+        self.tty.return_value = True
+        events = []
+        with patch.object(sys, "platform", "darwin"), patch.object(Path, "mkdir", side_effect=PermissionError):
+            self.owner.confirm_run("Confirm", events.append)
+        self.input.assert_called_once_with("Confirm")
+        self.assertEqual(events, ["confirming", "running"])
+
+    def test_competing_marker_preserves_owner_and_input_error(self):
+        self.tty.return_value = True
+        events = []
+        self.input.side_effect = OSError("input failed")
+        with tempfile.TemporaryDirectory() as home, patch.object(self.owner, "HOME", Path(home)), \
+                patch.object(sys, "platform", "darwin"), patch.object(os, "ttyname", return_value="/dev/ttys001"):
+            marker = Path(home) / ".local/state/factory/pending"
+            with self.owner.pending_terminal():
+                original = marker.read_text()
+                self.assertEqual(original, f"{os.getpid()} /dev/ttys001")
+                with self.assertRaisesRegex(OSError, "input failed"):
+                    self.owner.confirm_run("Confirm", events.append)
+                self.assertEqual(marker.read_text(), original)
+            self.assertEqual(marker.read_text(), "")
+        self.input.assert_called_once_with("Confirm")
+        self.assertEqual(events, ["confirming"])
+
+    def test_focus_ignores_stale_terminal(self):
+        with tempfile.TemporaryDirectory() as home, patch.object(self.owner, "HOME", Path(home)), \
+                patch.object(sys, "platform", "darwin"), patch.object(subprocess, "run") as script:
+            marker = Path(home) / ".local/state/factory/pending"
+            marker.parent.mkdir(parents=True)
+            marker.write_text("123 /dev/ttys001")
+            self.assertEqual(self.owner.focus(), 1)
+            script.assert_not_called()
+            self.input.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

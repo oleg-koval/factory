@@ -1,14 +1,16 @@
 #!/usr/bin/env -S python3 -I
 """One attended dashboard request via the owner's own native clients."""
+import fcntl
 import hashlib
 import json
 import os
 import pwd
+import re
 import subprocess
 import sys
 import tempfile
 import time
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from pathlib import Path
 
 MODELS = {"everyday": "gpt-6.1-sol", "sol": "gpt-6.2-sol", "astra": "gpt-6.3-astra",
@@ -180,12 +182,93 @@ class RunDeclined(ValueError):
     pass
 
 
-def confirm_run(message):
-    if input(message) != "RUN":
-        raise RunDeclined
+@contextmanager
+def pending_terminal():
+    # Keep the advisory lock only while input is waiting. A crash releases it.
+    if sys.platform != "darwin" or not sys.stdin.isatty():
+        yield
+        return
+    fd = None
+    try:
+        directory = HOME / ".local/state/factory"
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        marker = f"{os.getpid()} {os.ttyname(sys.stdin.fileno())}".encode()
+        fd = os.open(directory / "pending", os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        os.ftruncate(fd, 0)
+        if os.write(fd, marker) != len(marker):
+            raise OSError("incomplete focus marker")
+    except OSError:
+        # Focus is optional. Release a failed setup without touching another prompt's lock.
+        if fd is not None:
+            with suppress(OSError):
+                os.close(fd)
+        yield
+        return
+    try:
+        yield
+    finally:
+        with suppress(OSError):
+            os.ftruncate(fd, 0)
+        with suppress(OSError):
+            os.close(fd)
 
 
-def perform(task, receipt_lab=False):
+def focus():
+    try:
+        if sys.platform != "darwin":
+            raise ValueError
+        with (HOME / ".local/state/factory/pending").open() as stream:
+            try:
+                fcntl.flock(stream, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                raise ValueError  # An unlocked file is a stale session.
+            except BlockingIOError:
+                pid, tty = stream.read(80).split()
+        if not pid.isdecimal() or not re.fullmatch(r"/dev/ttys[0-9]+", tty):
+            raise ValueError
+        current = subprocess.check_output(["/bin/ps", "-p", pid, "-o", "tty="], text=True, timeout=3)
+        if current.strip() != Path(tty).name:
+            raise ValueError
+        subprocess.run(["/usr/bin/osascript", "-e", """
+on run argv
+    set targetTTY to item 1 of argv
+    tell application "Terminal"
+        repeat with w in windows
+            repeat with t in tabs of w
+                if tty of t is targetTTY then
+                    set miniaturized of w to false
+                    set selected tab of w to t
+                    set index of w to 1
+                    activate
+                    return
+                end if
+            end repeat
+        end repeat
+    end tell
+    error "No matching Terminal tab"
+end run
+""", tty], check=True, capture_output=True, timeout=12)
+        return 0
+    except (OSError, ValueError, subprocess.SubprocessError):
+        print("No matching pending Terminal tab. Check the Console session before retrying.")
+        return 1
+
+
+def confirm_run(message, progress=None):
+    if progress is None:
+        if input(message) != "RUN":
+            raise RunDeclined
+        return
+    with pending_terminal():
+        progress("confirming")
+        if input(message) != "RUN":
+            raise RunDeclined
+    progress("running")
+
+
+def perform(task, receipt_lab=False, progress=None):
+    if "profile" in task:
+        raise ValueError("use the implementation launcher")
     if receipt_lab:
         deadline = time.monotonic() + 1440  # Reserve a minute for the SSH relay to save the result.
         if (task["project"] != "oleg-koval/goose-owner" or task["goal"] != "Investigate"
@@ -204,7 +287,7 @@ def perform(task, receipt_lab=False):
     details = {k: task[k] for k in ("project", "goal", "brief")}
     print(json.dumps(details, indent=2))
     print(model, effort, "+ Opus 5.6 review" if review else "")
-    confirm_run("Check recipients and disable extra usage first. Type RUN for this request: ")
+    confirm_run("Check recipients and disable extra usage first. Type RUN for this request: ", progress)
     if receipt_lab:
         return {"answer": investigate(details, deadline), "model": model, "effort": effort}
     context = json.dumps(details, ensure_ascii=False)
@@ -222,9 +305,11 @@ def perform(task, receipt_lab=False):
 
 
 def main():
+    if sys.argv[1:] == ["--focus"]:
+        return focus()
     if not sys.stdin.isatty() or not sys.stdout.isatty() or sys.argv[1:] not in ([], ["--receipt-lab"]):
         return 2
-    return relay(lambda task: perform(task, receipt_lab=bool(sys.argv[1:])))
+    return relay(lambda task, progress: perform(task, bool(sys.argv[1:]), progress), v2=True)
 
 
 def close_relay(link, abort_handoff):
@@ -246,14 +331,33 @@ def close_relay(link, abort_handoff):
                 link.stdin.close()
 
 
-def relay(handler):
-    with subprocess.Popen(["tailscale", "ssh", "fleet@fleet-i5", "python3 -IB /opt/factory-console/session.py"],
+RELAY = "python3 -IB /opt/factory-console/session.py"
+# Older brokers ignore unknown flags and would otherwise wait for a real task.
+V2_CHECK = ("grep -q -- --supports-v2 /opt/factory-console/session.py && "
+            f'test "$({RELAY} --supports-v2)" = factory-session-v2')
+
+
+def relay(handler, *, v2=False, profile=None):
+    command = RELAY
+    if v2:
+        command = f"{V2_CHECK} && {RELAY} --v2"
+    if profile is not None:
+        if not v2 or not re.fullmatch("[a-f0-9]{64}", profile):
+            raise ValueError("invalid profile")
+        command += " " + profile
+    with subprocess.Popen(["tailscale", "ssh", "fleet@fleet-i5", command],
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, start_new_session=True) as link:
         handoff_started = abort_handoff = False
         try:
             print("Waiting for one Factory Console request. Choose Run on Mac within five minutes.")
             task = json.loads(link.stdout.readline(65536))
-            result = handler(task)
+            def progress(state):
+                if state not in ("confirming", "running"):
+                    raise ValueError("invalid status")
+                link.stdin.write(json.dumps({"state": state}, separators=(",", ":")) + "\n")
+                link.stdin.flush()
+
+            result = handler(task, progress) if v2 else handler(task)
             line = json.dumps(result) + "\n"
             if len(line) > 159999:
                 raise ValueError("oversized response")

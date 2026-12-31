@@ -1,6 +1,9 @@
 import hashlib
 import io
 import json
+import os
+import runpy
+import shlex
 import sys
 import tempfile
 import unittest
@@ -55,6 +58,107 @@ class ImplementationTest(unittest.TestCase):
         self.bad = json.dumps({"replacement": "    return 2"})
         self.yes = '{"verdict":"approve","reason":"Correct"}'
         self.no = json.dumps({"verdict": "revise", "reason": "private reviewer note " + "🚫" * 1400})
+
+    def test_exact_implementation_profile_and_legacy_separation(self):
+        task = self.task | {"goal": "Implement", "profile": self.path.stem, "brief": self.spec["brief"]}
+        for wrong in (self.task | {"profile": self.path.stem}, task | {"profile": "a" * 64},
+                      task | {"brief": self.task["brief"]}, task | {"project": "owner/other"}):
+            with self.assertRaises(ValueError):
+                run.implement(self.path, wrong)
+        self.confirm.assert_not_called()
+        self.verify.side_effect = [(42, 2), (43, 2)]
+        self.ask.side_effect = [self.good, self.yes]
+        updates = []
+        run.implement(self.path, task, updates.append)
+        self.assertEqual(updates, ["confirming", "running"])
+        self.assertTrue(self.out.is_file())
+
+    def test_release_preflight_before_relay(self):
+        self.enterContext(patch.object(run, "INSTALL", self.home))
+        self.enterContext(patch.object(run.sys.stdin, "isatty", return_value=True))
+        self.enterContext(patch.object(run.sys.stdout, "isatty", return_value=True))
+        relay = self.enterContext(patch.object(run.owner, "relay", return_value=0))
+        remote = self.enterContext(patch.object(run.subprocess, "check_output"))
+
+        def install(revision):
+            for name in run.MODULES:
+                (self.home / name).write_bytes((revision + name).encode())
+            remote.side_effect = [(self.home / name).read_bytes() for name in run.MODULES]
+            release = run.manifest(revision)
+            remote.side_effect = None
+            self.assertEqual(release["revision"], revision)
+            (self.home / "release.json").write_text(json.dumps(release))
+            remote.return_value = "".join(
+                f"{digest}  {name}\n" for name, digest in release["files"].items()
+            ).encode()
+
+        args = [str(self.path)]
+        self.assertEqual(run.main(args), 1)
+        remote.assert_not_called()
+        install("a" * 40)
+        current = remote.return_value
+        (self.home / "owner_session.py").write_text("stale")
+        self.assertEqual(run.main(args), 1)
+        install("a" * 40)
+        remote.return_value = b"stale\n" + current
+        self.assertEqual(run.main(args), 1)
+        relay.assert_not_called()
+        remote.return_value = current
+        self.assertEqual(run.main(args), 0)
+        self.assertIn(f"&& {run.worker_check()} && cd ", remote.call_args.args[0][-1])
+        self.assertEqual(relay.call_args.kwargs, {"v2": True, "profile": self.path.stem})
+        install("b" * 40)
+        self.assertEqual(run.main(["--preflight"]), 0)
+        install("a" * 40)
+        self.assertEqual(run.main(["--preflight"]), 0)
+        self.out.write_bytes(b"existing private patch")
+        self.assertEqual(run.main(args), 1)
+        self.assertEqual(self.out.read_bytes(), b"existing private patch")
+        relay.assert_called_once()
+
+    def test_remote_install_must_be_root_owned_and_immutable_to_worker(self):
+        for name in run.MODULES:
+            (self.home / name).write_bytes(name.encode())
+        original = Path.lstat
+        uid = {}
+
+        def ownership(path):
+            fields = list(original(path))
+            fields[4] = uid.get(path, 0)
+            return os.stat_result(fields)
+
+        with patch.object(run, "ROOT", self.home), patch.object(Path, "lstat", ownership):
+            argv = shlex.split(run.worker_check())
+            self.assertEqual(argv[:3], ["python3", "-IB", "-c"])
+            self.assertEqual(argv[4:], [str(self.home), *run.MODULES])
+            check = self.home / "check.py"
+            check.write_text(argv[3])
+
+            def verify():
+                with patch.object(sys, "argv", ["-c", *argv[4:]]):
+                    runpy.run_path(str(check))
+
+            verify()
+            for item in [self.home, *(self.home / name for name in run.MODULES)]:
+                uid[item] = 1000
+                with self.assertRaises(SystemExit):
+                    verify()
+                uid.clear()
+                mode = item.stat().st_mode
+                for bit in (0o020, 0o002):
+                    item.chmod(mode | bit)
+                    with self.assertRaises(SystemExit):
+                        verify()
+                item.chmod(mode)
+            module = self.home / run.MODULES[0]
+            module.unlink()
+            module.symlink_to(self.home / run.MODULES[1])
+            with self.assertRaises(SystemExit):
+                verify()
+            module.unlink()
+            module.mkdir()
+            with self.assertRaises(SystemExit):
+                verify()
 
     def test_scoped_consent(self):
         for changed in (
@@ -119,9 +223,8 @@ class ImplementationTest(unittest.TestCase):
                 stream.write = interrupted_write
             return stream
 
-        with patch.object(io, "open", side_effect=interrupted_open):
-            with self.assertRaises(KeyboardInterrupt):
-                run.implement(self.path, self.task)
+        with patch.object(io, "open", side_effect=interrupted_open), self.assertRaises(KeyboardInterrupt):
+            run.implement(self.path, self.task)
         self.assertFalse(self.out.exists())
         self.assertEqual(list(self.home.iterdir()), [self.path])
 

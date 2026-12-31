@@ -159,30 +159,66 @@ snapshot. The test module, test changes, target excerpt, evidence and candidate
 diff go to the owner's native clients after confirmation. The complete snapshot
 is readable by the trusted worker account.
 
-1. Pack as above. If adding a regression, use an existing test module and
-   supply the reviewed test commit. Include imported siblings explicitly.
-   Check the source, suite, paths, line range, commit and SHA-256 of the JSON.
-   Keep the test and target LF-terminated. Work from a trusted checkout
-   containing the base commit. Never run the repository's own launcher.
-2. Install matching reviewed copies of implement.py, sandbox.py and
-   owner_session.py together in a private directory on the Mac and under
-   /opt/factory-jobs/implement on i5. Keep the i5 directory and files root-owned,
-   modes 0755 and 0644. To approve, install only the exact DIGEST.json into
-   this directory on i5. Keep its private counterpart on the Mac. Do not copy
-   sandbox.json into the shared worker policy. Remove DIGEST.json from i5
-   to revoke future checks. This does not cancel an in-flight test.
-3. In Console choose Describe a task, Review, the exact owner/repo, Astra,
-   high effort and Opus review. Paste the manifest brief followed by a newline
-   and the literal word Implementation, a space and the full digest.
-   From the trusted target checkout launch the installed Mac script with
-   `python3 -IB /absolute/path/implement.py /absolute/path/DIGEST.json`.
-   Saving the brief does not run it. Select Run on Mac to hand it to the
-   waiting launcher. The launcher checks the exact repository, brief, digest,
-   goal, model, effort and review choice against the approved snapshot. Check
-   the displayed scope and recipients. Type RUN only if you approve this run
-   and have confirmed that app credits and extra usage are off. Any other
-   input declines (exit 3): no model call, sandbox check or Console result.
-   The Review option alone never enables implementation.
+### Install one reviewed release
+
+Install Fleet Console with its v2 relay first. From a trusted Factory checkout
+at the reviewed commit, use the same release of `implement.py`, `owner_session.py`,
+`sandbox.py` and `prepare.py` on both hosts. Install the i5 copies as root
+under `/opt/factory-jobs/implement` (directory 0755, files 0644). Install the
+Mac copies and create the release manifest from committed Git blobs.
+
+```sh
+umask 077
+M="$HOME/.local/share/factory-implement"
+install -d -m700 "$M"
+install -m600 service/implement.py service/owner_session.py service/sandbox.py service/prepare.py "$M/"
+install -m700 service/owner_session.py "$HOME/.local/bin/factory-session"
+python3 -IB "$M/implement.py" --manifest "$(git rev-parse HEAD)" > "$M/release.json.new" &&
+  mv "$M/release.json.new" "$M/release.json"
+python3 -IB "$M/implement.py" --preflight
+```
+
+Preflight checks the trusted manifest against both hosts' three execution
+modules and confirms relay compatibility before asking for a brief. Verify
+the preparation helper separately. On mismatch, reinstall a matching
+reviewed release on both hosts. Keep private profiles and draft files intact.
+
+### Prepare and approve a profile
+
+1. From the trusted target checkout run `python3 -IB "$M/prepare.py" OUT`
+   with the same scope flags as the example above. Use a new private OUT
+   directory. The helper proposes tracked Python imports from siblings,
+   the repository root and directories containing selected Python files.
+   It reads Git blobs without importing the project. Verify every file,
+   the test commit, editable lines and digest. Supply dynamic imports and
+   data fixtures via repeated `--include`. Correct any unresolved imports
+   before proceeding. Limits are 64 files and 512 KiB serialized.
+   Use an existing LF-terminated test module and target. To add a regression
+   pass `--test-commit FULL_SHA`. For issue selection begin the reviewed
+   brief with the exact canonical `https://github.com/OWNER/REPO/issues/NUMBER`
+   followed by a newline and the operator's instructions.
+2. Transfer only the reviewed DIGEST.json to a private staging directory
+   outside the i5 profile directory. Check its SHA-256 against the Mac copy.
+   As the unprivileged worker run
+   `python3 -IB /opt/factory-jobs/implement/prepare.py --baseline STAGING/DIGEST.json`.
+   Stop unless exactly the named test fails. The check never registers a
+   profile or calls a model. After operator approval install that exact file
+   under `/opt/factory-jobs/implement` as root, mode 0644. Keep the matching
+   private copy under `$M` on the Mac. Add its digest to the root-owned 0644
+   `console.json` in the same i5 directory, a JSON array with up to 16 unique
+   digest strings. Preserve existing entries. This opts the brief, scope and
+   file names into owner visibility. Remove the digest from the array and
+   delete the i5 profile to revoke future checks. This cannot cancel a test
+   already running. Leave the shared worker policy unchanged.
+3. Choose Implement in Console and review the pinned profile. Save the task,
+   then from the trusted target checkout launch
+   `python3 -IB "$M/implement.py" "$M/DIGEST.json"`. Select Run on Mac.
+   When confirmation is pending, `~/.local/bin/factory-session --focus`
+   brings the matching Apple Terminal tab forward without sending input.
+   Check the source, recipients and usage settings. Type RUN only if you
+   approve this run and have confirmed app credits and extra usage are off.
+   Other input declines before any model call or new test. For a stopped,
+   expired or completed session inspect its outcome before requesting new work.
 4. Only one named failure permits generation. The edit replaces one approved
    range. Bubblewrap mounts a fresh read-only sparse copy on each check.
    It has no network access or Git history. The tests may create local Git
