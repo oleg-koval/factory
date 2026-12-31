@@ -159,9 +159,11 @@ def evidence(data):
     return selected
 
 
+ROOT_SOURCES = "|".join(re.escape(path) for paths in PROFILES.values() for path in paths if "/" not in path)
 INLINE_CITATION = re.compile(
     r"\b[a-z_][\w./-]*`?\s*:\s*L?\d+|#L\d+|(?-i:\bL\d+\b)|\blines?\s+\d+|\[S\d+\]"
-    r"|\b[\w.-]+(?:/[\w.-]+)+`?[ \t]*\([ \t]*\d+[ \t]*[-–—][ \t]*\d+[ \t]*\)", re.IGNORECASE
+    rf"|\b(?:[\w.-]+(?:/[\w.-]+)+|[\w-]+\.[\w.-]+|{ROOT_SOURCES})`?[ \t]*"
+    r"\([ \t]*\d+(?:[ \t]*[-–—][ \t]*\d+)?[ \t]*\)", re.IGNORECASE
 )
 
 

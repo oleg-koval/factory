@@ -191,11 +191,14 @@ class JobTests(unittest.TestCase):
     def test_investigation_rejects_empty_refs_and_inline_pinpoints(self):
         import investigation as inv
 
-        refs = {"S1": "service/jobs.py:71-84"}
+        refs = {"S1": "service/jobs.py:71-84", "S2": "git-receipt:1-14"}
         for text, ids in (
             ("The queue capacity is three.", []),
             ("See service/jobs.py (L71–L74).", ["S1"]),
             ("See service/jobs.py (999–1000).", ["S1"]),
+            ("See `service/jobs.py` (999).", ["S1"]),
+            ("See git-receipt (999–1000).", ["S2"]),
+            ("See git-receipt (999).", ["S2"]),
             ("See [job code](/blob/main/service/jobs.py#L71-L74).", ["S1"]),
             ("See `service/jobs.py`:71–74.", ["S1"]),
         ):
