@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import suppress
 from pathlib import Path
 
 MODELS = {"everyday": "gpt-6.1-sol", "sol": "gpt-6.2-sol", "astra": "gpt-6.3-astra",
@@ -175,6 +176,15 @@ def investigate(context, deadline):
     return answer
 
 
+class RunDeclined(ValueError):
+    pass
+
+
+def confirm_run(message):
+    if input(message) != "RUN":
+        raise RunDeclined
+
+
 def perform(task, receipt_lab=False):
     if receipt_lab:
         deadline = time.monotonic() + 1440  # Reserve a minute for the SSH relay to save the result.
@@ -194,8 +204,7 @@ def perform(task, receipt_lab=False):
     details = {k: task[k] for k in ("project", "goal", "brief")}
     print(json.dumps(details, indent=2))
     print(model, effort, "+ Opus 5.6 review" if review else "")
-    if input("Check recipients and disable extra usage first. Type RUN for this request: ") != "RUN":
-        raise ValueError
+    confirm_run("Check recipients and disable extra usage first. Type RUN for this request: ")
     if receipt_lab:
         return {"answer": investigate(details, deadline), "model": model, "effort": effort}
     context = json.dumps(details, ensure_ascii=False)
@@ -218,9 +227,29 @@ def main():
     return relay(lambda task: perform(task, receipt_lab=bool(sys.argv[1:])))
 
 
+def close_relay(link, abort_handoff):
+    if abort_handoff:
+        with suppress(OSError):
+            link.kill()
+    else:
+        # EOF lets the remote relay finish a claimed session without a result.
+        with suppress(OSError):
+            link.stdin.close()
+    try:
+        link.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        with suppress(OSError):
+            link.kill()
+    finally:
+        if abort_handoff:
+            with suppress(OSError):
+                link.stdin.close()
+
+
 def relay(handler):
     with subprocess.Popen(["tailscale", "ssh", "fleet@fleet-i5", "python3 -IB /opt/factory-console/session.py"],
-                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as link:
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, start_new_session=True) as link:
+        handoff_started = abort_handoff = False
         try:
             print("Waiting for one Factory Console request. Choose Run on Mac within five minutes.")
             task = json.loads(link.stdout.readline(65536))
@@ -228,17 +257,27 @@ def relay(handler):
             line = json.dumps(result) + "\n"
             if len(line) > 159999:
                 raise ValueError("oversized response")
+            handoff_started = True
             link.stdin.write(line)
             link.stdin.flush()
             if link.stdout.readline(40).strip() != "saved":
                 raise ValueError
             print("Saved. Open the private result in Factory Console.")
             return 0
+        except RunDeclined:
+            print("Declined. No execution started and no result sent.")
+            return 3
+        except KeyboardInterrupt:
+            abort_handoff = handoff_started
+            state = "Result save unconfirmed" if handoff_started else "No result sent"
+            print(f"Interrupted. {state}. No fallback or automatic retry.")
+            return 130
         except (ImportError, KeyError, RecursionError, TypeError, ValueError, OSError, EOFError, subprocess.SubprocessError):
+            abort_handoff = handoff_started
             print("No confirmed result. Check the client login and dashboard. No fallback or automatic retry.")
             return 1
         finally:
-            link.stdin.close()
+            close_relay(link, abort_handoff)
 
 
 if __name__ == "__main__":

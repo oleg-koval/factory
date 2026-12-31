@@ -1,4 +1,5 @@
 import hashlib
+import io
 import json
 import sys
 import tempfile
@@ -53,7 +54,7 @@ class ImplementationTest(unittest.TestCase):
         self.good = json.dumps({"replacement": "    return 1"})
         self.bad = json.dumps({"replacement": "    return 2"})
         self.yes = '{"verdict":"approve","reason":"Correct"}'
-        self.no = '{"verdict":"revise","reason":"Fix value"}'
+        self.no = json.dumps({"verdict": "revise", "reason": "private reviewer note " + "🚫" * 1400})
 
     def test_scoped_consent(self):
         for changed in (
@@ -83,14 +84,57 @@ class ImplementationTest(unittest.TestCase):
         self.assertIn("Awaiting owner approval", answer)
         self.assertIn("+    return 1", self.out.read_text())
         self.assertIn("+# regression", self.out.read_text())
-        self.assertTrue(answer.endswith(self.out.read_text()))
+        self.assertIn(self.path.stem, answer)
+        self.assertIn("2 tests passed", answer)
+        self.assertNotIn("Return one", answer)
+        self.assertNotIn("src/value.py", answer)
+        self.assertNotIn("Correct", answer)
+        self.assertNotIn(self.out.read_text(), answer)
+        self.assertLessEqual(len(answer.encode()), 1024)
         self.assertEqual(self.ask.call_args.args[0], run.owner.MODELS["opus"])
+
+    def test_interruption_during_review_stops_without_a_patch_or_repair(self):
+        self.verify.side_effect = [(42, 2), (43, 2)]
+        self.ask.side_effect = [self.good, KeyboardInterrupt]
+        with self.assertRaises(KeyboardInterrupt):
+            run.implement(self.path, self.task)
+        self.assertEqual(self.ask.call_count, 2)
+        self.assertEqual(self.verify.call_count, 2)
+        self.assertFalse(self.out.exists())
+
+    def test_interruption_while_installing_draft_leaves_no_partial_patch(self):
+        self.verify.side_effect = [(42, 2), (43, 2)]
+        self.ask.side_effect = [self.good, self.yes]
+        real_open = io.open
+
+        def interrupted_open(file, mode, *args, **kwargs):
+            stream = real_open(file, mode, *args, **kwargs)
+            if mode in ("xb", "w+b"):
+                write = stream.write
+
+                def interrupted_write(data):
+                    write(data[:10])
+                    raise KeyboardInterrupt
+
+                stream.write = interrupted_write
+            return stream
+
+        with patch.object(io, "open", side_effect=interrupted_open):
+            with self.assertRaises(KeyboardInterrupt):
+                run.implement(self.path, self.task)
+        self.assertFalse(self.out.exists())
+        self.assertEqual(list(self.home.iterdir()), [self.path])
 
     def test_review_requires_retest_and_fresh_approval(self):
         self.verify.side_effect = [(42, 2), (43, 2), (43, 2)]
         self.ask.side_effect = [self.bad, self.no, self.good, self.no]
-        self.assertIn("BLOCKED", run.implement(self.path, self.task)["answer"])
+        summary = run.implement(self.path, self.task)["answer"]
+        self.assertIn("BLOCKED", summary)
+        self.assertLessEqual(len(summary.encode()), 1024)
+        self.assertNotIn("private reviewer note", summary)
+        self.assertNotIn("🚫", summary)
         self.assertEqual(self.ask.call_count, 4)
+        self.assertIn("private reviewer note", self.ask.call_args_list[2].args[2])
         self.assertEqual(self.verify.call_count, 3)
         self.assertFalse(self.out.exists())
 
