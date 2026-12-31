@@ -176,7 +176,12 @@ is readable by the trusted worker account.
    and the literal word Implementation, a space and the full digest.
    From the trusted target checkout launch the installed Mac script with
    `python3 -IB /absolute/path/implement.py /absolute/path/DIGEST.json`.
-   Select Run on Mac. Verify the source and recipients before typing RUN.
+   Saving the brief does not run it. Select Run on Mac to hand it to the
+   waiting launcher. The launcher checks the exact repository, brief, digest,
+   goal, model, effort and review choice against the approved snapshot. Check
+   the displayed scope and recipients. Type RUN only if you approve this run
+   and have confirmed that app credits and extra usage are off. Any other
+   input declines (exit 3): no model call, sandbox check or Console result.
    The Review option alone never enables implementation.
 4. Only one named failure permits generation. The edit replaces one approved
    range. Bubblewrap mounts a fresh read-only sparse copy on each check.
@@ -186,7 +191,33 @@ is readable by the trusted worker account.
    imported code, so review for test manipulation remains essential.
 5. The named failure recurring or Opus requesting revision permits one repair.
    Every changed candidate needs a new check and a passing one needs Opus
-   approval. Invalid output, incomplete suites and transport errors stop the
-   session. Review the combined test and source diff in the private result
-   and the adjacent DIGEST.patch on the Mac. Check the local file before
-   retrying after disconnect. No branch, commit or PR is created automatically.
+   approval. The launcher budgets up to 24 minutes for model and worker calls
+   starting before confirmation, with at most two Astra and two Opus calls.
+   Invalid output, incomplete suites and transport errors stop the session.
+6. The private Console result contains the model, effort, and a summary of
+   at most 1 KiB: snapshot digest, outcome, test counts and review verdicts.
+   It does not contain the brief, paths, source, patch, reviewer prose or raw
+   logs. Review the combined test and source diff in DIGEST.patch on the Mac.
+   A complete patch is installed without overwriting an existing file. Opus
+   approval is not owner approval. No branch, commit or PR is created.
+
+Ctrl+C stops the attended launcher (exit 130) without fallback or automatic
+retry. On decline or interruption before handoff, the launcher sends no result.
+It closes the SSH input first and gives the relay two seconds to exit before
+killing the local transport. If Fleet receives EOF after claiming a brief, it
+records `stopped`; if the relay dies before recording an outcome, the Console
+can still show `waiting` until expiry. Once handoff starts, a result can be
+saved even if the acknowledgment is lost. Check the Console before authorizing
+another run. Also check the Mac: a complete private patch may already exist if
+interrupted during finalization or handoff. Stopping locally does not prove
+that a provider stopped work already submitted or that an in-flight worker
+check stopped; the worker's suite timeout still applies.
+
+The native text flow remains distinct: it returns the requested prose, not an
+implementation summary, and never opens a repository or runs its tests. The
+attended launchers add no background dispatch, new provider or billable fallback.
+They validate native client login but cannot enforce or meter a provider-side
+spending cap. Keep paid execution disabled until a dedicated provider and budget
+are authorized. A durable run or cancellation state in Console, cancellation
+acknowledgment from a provider, and enforceable spending limits are not provided
+by this workflow.
