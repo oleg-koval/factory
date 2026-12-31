@@ -253,3 +253,44 @@ Explicit choices bypass JevKit. Default effort is high for Astra and Opus and
 medium for Sol. Each CLI has a ten-minute timeout. A disconnect can leave
 an uncertain provider outcome. Check usage before manually creating another
 request. Never pass an API key or a credential to the dashboard.
+
+### Attended receipt experiment for goose-owner issue 3
+
+Use the Mac launcher above with `--receipt-lab`. Import the public issue,
+choose Investigate, Astra 6.3, high effort and Opus review, then use **Run on Mac**.
+Check the issue text and recipients before typing RUN. The launcher checks
+the project and URL prefix. Treat the editable brief as untrusted.
+Without this flag the normal text-only flow still applies.
+
+Astra prioritizes three fixed cases. The worker runs them concurrently in
+separate offline Bubblewrap namespaces with disposable Git fixtures. Only
+two hash-pinned files from the repository enter each sandbox. The issue
+and model can supply neither a shell command nor a repository path.
+The runtime case switches optimization flags on the same Python interpreter.
+The dependency case changes one imported module outside Git. The control
+writes an unrelated cache file. The runner checks actual interpreter flags,
+dependency versions, receipt status, checkout identity and exit codes.
+
+The Mac validates the complete matrix before asking Astra for a report.
+Opus independently checks the draft against the evidence. A revision request
+allows one rewrite and a fresh review. Unresolved findings block publication.
+Only the issue, fixed protocol, sanitized observations and review material
+go to the native clients. At most three Astra and two Opus requests run
+within a shared 24-minute budget. Review the private result yourself.
+There is no publisher or repository write step.
+
+On i5 use the existing Bubblewrap installation and a trusted administrator.
+Export the two public blobs from goose-owner at
+`3ee3692ede76d9dad53951b6bafcb123034ab54f` with
+`git show "$revision:git-receipt"` and `git show "$revision:control/control.py"`.
+Install them under `/opt/factory-jobs/receipt-source/` preserving those names
+and paths, root-owned with directories 0555 and files 0444. Install
+`service/receipt_lab.py` under `/opt/factory-jobs/service/` as root, mode 0644.
+Check as the unprivileged fleet user without calling a model.
+
+```sh
+python3 -IB /opt/factory-jobs/service/receipt_lab.py runtime dependency cache
+```
+
+To disable, omit the flag and remove only the installed receipt runner
+and its two public blobs. No daemon or queue migration is involved.
