@@ -215,14 +215,18 @@ def perform(task, receipt_lab=False):
 def main():
     if not sys.stdin.isatty() or not sys.stdout.isatty() or sys.argv[1:] not in ([], ["--receipt-lab"]):
         return 2
+    return relay(lambda task: perform(task, receipt_lab=bool(sys.argv[1:])))
+
+
+def relay(handler):
     with subprocess.Popen(["tailscale", "ssh", "fleet@fleet-i5", "python3 -IB /opt/factory-console/session.py"],
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as link:
         try:
             print("Waiting for one Factory Console request. Choose Run on Mac within five minutes.")
             task = json.loads(link.stdout.readline(65536))
-            result = perform(task, receipt_lab=bool(sys.argv[1:]))
+            result = handler(task)
             line = json.dumps(result) + "\n"
-            if sys.argv[1:] and len(line) > 159999:
+            if len(line) > 159999:
                 raise ValueError("oversized response")
             link.stdin.write(line)
             link.stdin.flush()

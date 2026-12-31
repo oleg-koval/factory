@@ -192,7 +192,13 @@ def console(queue, data, approval):
 # No test output or workspace crosses back to the host. Distinguish a real
 # assertion failure from a missing dependency, startup error or early exit.
 HARNESS = """
-import runpy, sys, types, unittest
+import os, runpy, sys, types, unittest
+attended = sys.argv[3:] == ["attended"]
+if attended:
+    os.environ["HOME"] = "/tmp"
+    sys.path.append(os.path.dirname(os.path.abspath(sys.argv[1])))
+    report = os.dup(1)
+    os.dup2(2, 1)
 module = types.ModuleType("approved_tests")
 sys.modules[module.__name__] = module
 sys.path.append("/work")
@@ -214,6 +220,8 @@ except SystemExit:
 if (result.selected != 1 or result.errors or result.skipped or result.expectedFailures
         or result.unexpectedSuccesses):
     sys.exit(1)
+if attended:
+    os.write(report, str(result.testsRun).encode())
 if result.wasSuccessful():
     sys.exit(43)
 if len(result.failures) == 1 and result.failures[0][0].id().endswith("." + sys.argv[2]):
@@ -222,7 +230,7 @@ sys.exit(1)
 """
 
 
-def check(spec, source):
+def check(spec, source, *, attended=False):
     with tempfile.TemporaryDirectory() as tmp:
         for name, text in spec["files"].items():
             path = Path(tmp) / name
@@ -287,6 +295,20 @@ def check(spec, source):
             spec["test"],
             spec["case"],
         ]
+        if attended:
+            cmd.append("attended")
+            # Require suite completion as well as an exit code. Never buffer arbitrary test logs.
+            with subprocess.Popen(cmd, env={}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                  stderr=subprocess.DEVNULL) as proc:
+                try:
+                    code = proc.wait(timeout=75)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    raise
+                count = proc.stdout.read(10)
+                if code not in (42, 43) or not re.fullmatch(rb"[1-9][0-9]{0,7}", count):
+                    raise ValueError("suite incomplete")
+                return code, int(count)
         return subprocess.run(
             cmd,
             check=False,

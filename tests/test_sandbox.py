@@ -83,6 +83,10 @@ class SandboxTests(unittest.TestCase):
             self.assertNotEqual(sandbox.check(self.spec | {"case": "Check.test_other"}, fixed), 43)
             self.assertNotEqual(sandbox.check(self.spec, "invalid syntax"), 42)
             self.assertNotEqual(sandbox.check(self.spec, "raise SystemExit(43)"), 43)
+            self.assertEqual(sandbox.check(self.spec, SOURCE, attended=True), (42, 2))
+            self.assertEqual(sandbox.check(self.spec, fixed, attended=True), (43, 2))
+            with self.assertRaises(ValueError):
+                sandbox.check(self.spec, "import os; os._exit(43)", attended=True)
             with patch.object(sandbox, "propose", return_value="return 42"):
                 self.assertEqual(jobs.execute(self.key, "implement"), "succeeded")
 
