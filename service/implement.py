@@ -104,11 +104,29 @@ def candidate(spec, replacement):
     ):
         raise ValueError("invalid replacement")
     lines = source.splitlines(keepends=True)
-    lines[spec["first"] - 1 : spec["last"]] = [replacement.rstrip("\n") + "\n"]
+    if not replacement.endswith("\n"):
+        replacement += "\n"
+    lines[spec["first"] - 1 : spec["last"]] = [replacement]
     updated = "".join(lines)
     if updated == source:
         raise ValueError("unchanged")
     return updated
+
+
+def test_candidate(spec, replacement):
+    source = candidate(spec, replacement)
+    if replacement is not None:
+        final = sandbox.format_candidate(spec, source)
+        if final != source:
+            lines = spec["files"][spec["target"]].splitlines(True)
+            start = len("".join(lines[:spec["first"] - 1]))
+            end = len(final) - len("".join(lines[spec["last"]:]))
+            replacement = final[start:end]
+            if candidate(spec, replacement) != final:
+                raise ValueError("formatting changed code outside the approved range")
+            source = final
+    code, count = sandbox.check(spec, source, attended=True)
+    return code, count, replacement
 
 
 def worker(key):
@@ -121,8 +139,7 @@ def worker(key):
             raise ValueError("unapproved snapshot")
     spec = load(path)
     replacement = json.loads(sys.stdin.buffer.read(65536))
-    code, count = sandbox.check(spec, candidate(spec, replacement), attended=True)
-    print(json.dumps([key, code, count]))
+    print(json.dumps([key, *test_candidate(spec, replacement)]))
 
 
 def verify(key, replacement, deadline):
@@ -139,18 +156,22 @@ def verify(key, replacement, deadline):
         input=json.dumps(replacement).encode(),
         capture_output=True,
         check=True,
-        timeout=owner.budget(100, deadline),
+        timeout=owner.budget(150, deadline),
     )
-    digest, code, count = json.loads(p.stdout)
+    if len(p.stdout) > 65536:
+        raise ValueError("oversized test evidence")
+    digest, code, count, final = json.loads(p.stdout)
     if (
         digest != key
         or type(code) is not int
         or code not in (42, 43)
         or type(count) is not int
-        or count < 1
+        or not 1 <= count <= 99999999
+        or (final is None) != (replacement is None)
+        or (final is not None and (not isinstance(final, str) or len(final.encode()) > LIMIT))
     ):
         raise ValueError("invalid test evidence")
-    return code, count
+    return code, count, final
 
 
 def diff(path, before, after):
@@ -195,6 +216,10 @@ def draft(spec, before, updated):
     return patch
 
 
+class DraftDeclined(Exception):
+    pass
+
+
 def implement(path, task, progress=None):
     deadline = time.monotonic() + 1440
     key, spec = path.stem, load(path)
@@ -215,6 +240,7 @@ def implement(path, task, progress=None):
     before = baseline(spec)
     if path.with_suffix(".patch").exists():
         raise ValueError("review existing patch first")
+    base = sandbox.current_base(spec, before)
     target, test = spec["target"], spec["test"]
     lines = spec["files"][target].splitlines(True)
     start, end = spec["first"] - 1, spec["last"]
@@ -237,9 +263,10 @@ def implement(path, task, progress=None):
         "Astra 6.3 and Opus 5.6 receive this source, suite, evidence and proposed changes."
     )
     print(json.dumps(context, indent=2), flush=True)
-    print("Offline i5 tests. Up to two attempts. Private patch only.", key)
+    print("Offline i5 tests. Up to two attempts. Stay for private draft approval.", key)
+    print("Current base:", base)
     owner.confirm_run("Check recipients and extra usage. Type RUN for this implementation: ", progress)
-    code, count = verify(key, None, deadline)
+    code, count, _ = verify(key, None, deadline)
     if code != 42:
         raise ValueError("expected named failing test")
     history = [f"Baseline: approved named failure, {count} tests, no other failures."]
@@ -266,9 +293,15 @@ def implement(path, task, progress=None):
         ):
             raise ValueError("invalid edit")
         answer = response["replacement"]
-        updated = candidate(spec, answer)
+        candidate(spec, answer)
+        code, total, final = verify(key, answer, deadline)
+        checks = []
+        if sandbox.requires_ruff(spec):
+            checks.append("Ruff 0.17.6 lint and format passed on final source and test (py39).")
+        elif final != answer:
+            raise ValueError("unexpected formatter edit")
+        updated = candidate(spec, final)
         patch = draft(spec, before, updated)
-        code, total = verify(key, answer, deadline)
         if total != count:
             raise ValueError("suite count changed")
         if code == 42:
@@ -289,7 +322,7 @@ def implement(path, task, progress=None):
                     "high",
                     prompt
                     + json.dumps(
-                        {"context": context, "patch": patch, "evidence": history}
+                        {"context": context, "patch": patch, "evidence": history + checks}
                     ),
                     deadline,
                 ),
@@ -310,12 +343,25 @@ def implement(path, task, progress=None):
                 approved = True
                 break
 
-        feedback = {"previous": answer, "feedback": reason}
+        feedback = {"previous": final, "feedback": reason}
     state = ("Awaiting owner approval. Draft on Mac only." if approved else "BLOCKED. No draft.")
     summary = f"{state} Nothing published.\nSnapshot {key}\n" + "\n".join(history)
     if len(summary.encode()) > SUMMARY_LIMIT:
         raise ValueError("oversized implementation summary")
     if approved:
+        if sandbox.current_base(spec, before) != base:
+            raise ValueError("base changed before approval")
+        # Keep control characters and directional overrides out of the terminal.
+        print("".join(c if c.isprintable() or c == "\n" else ascii(c)[1:-1] for c in patch))
+        print("Current base:", base, "Patch SHA-256:", hashlib.sha256(patch.encode()).hexdigest())
+        print(*history, *checks, sep="\n", flush=True)
+        # Relay v2 allows one confirming event. Keep this second prompt local.
+        with owner.pending_terminal():
+            if input("Type APPROVE DRAFT to save privately on this Mac only: ") != "APPROVE DRAFT":
+                raise DraftDeclined
+        if sandbox.current_base(spec, before) != base:
+            raise ValueError("base changed during approval")
+        owner.budget(1, deadline)
         # Install only the complete private file, and never replace an existing draft.
         with tempfile.NamedTemporaryFile(dir=path.parent) as staged:
             staged.write(patch.encode())
@@ -347,9 +393,13 @@ def main(args):
     except (OSError, ValueError, TypeError, KeyError, RecursionError, subprocess.SubprocessError):
         print("Preflight failed. Check the trusted release, both installations, profile and existing draft. No brief requested.")
         return 1
-    return owner.relay(
-        lambda task, progress: implement(profile, task, progress), v2=True, profile=profile.stem
-    )
+    try:
+        return owner.relay(
+            lambda task, progress: implement(profile, task, progress), v2=True, profile=profile.stem
+        )
+    except DraftDeclined:
+        print("Draft declined after review. Nothing saved or published.")
+        return 3
 
 
 if __name__ == "__main__":

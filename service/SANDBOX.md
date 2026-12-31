@@ -183,6 +183,12 @@ modules and confirms relay compatibility before asking for a brief. Verify
 the preparation helper separately. On mismatch, reinstall a matching
 reviewed release on both hosts. Keep private profiles and draft files intact.
 
+For `oleg-koval/goose-owner`, install a trusted, root-owned Ruff 0.17.6
+executable at `/opt/factory-tools/bin/ruff` on i5. The worker checks its
+version inside Bubblewrap when checking a candidate. A missing or mismatched
+binary stops the run. Other repositories keep their existing test policy
+without Ruff.
+
 ### Prepare and approve a profile
 
 1. From the trusted target checkout run `python3 -IB "$M/prepare.py" OUT`
@@ -211,8 +217,14 @@ reviewed release on both hosts. Keep private profiles and draft files intact.
    delete the i5 profile to revoke future checks. This cannot cancel a test
    already running. Leave the shared worker policy unchanged.
 3. Choose Implement in Console and review the pinned profile. Save the task,
-   then from the trusted target checkout launch
-   `python3 -IB "$M/implement.py" "$M/DIGEST.json"`. Select Run on Mac.
+   then run `git fetch origin HEAD` from the trusted target checkout on the Mac.
+   Launch `python3 -IB "$M/implement.py" "$M/DIGEST.json"`. Select Run on Mac.
+   Before asking for confirmation, the launcher reads GitHub's public default
+   branch tip anonymously and compares local Git objects against the snapshot.
+   Unrelated advances are fine if the target, support files and original test
+   still match in content and mode. An unavailable tip or missing objects
+   stop the run. Restore connectivity or fetch again. For changed inputs,
+   prepare and approve a fresh profile.
    When confirmation is pending, `~/.local/bin/factory-session --focus`
    brings the matching Apple Terminal tab forward without sending input.
    Check the source, recipients and usage settings. Type RUN only if you
@@ -225,17 +237,30 @@ reviewed release on both hosts. Keep private profiles and draft files intact.
    fixtures in /tmp. Each suite has 75 seconds. A passing candidate must
    complete the same number of tests. Tests share a Python process with
    imported code, so review for test manipulation remains essential.
+
+   For `oleg-koval/goose-owner`, Bubblewrap runs Ruff with `--isolated` and
+   `--target-version py39` before candidate tests. Ruff formats the target,
+   then lints and checks formatting on the final target and unchanged
+   regression suite. Failed Ruff checks or edits outside the approved lines
+   stop the run. Tests and Opus review use the final formatted bytes.
 5. The named failure recurring or Opus requesting revision permits one repair.
    Every changed candidate needs a new check and a passing one needs Opus
    approval. The launcher budgets up to 24 minutes for model and worker calls
    starting before confirmation, with at most two Astra and two Opus calls.
    Invalid output, incomplete suites and transport errors stop the session.
-6. The private Console result contains the model, effort, and a summary of
+6. After Opus approval, review the combined diff, current base, patch SHA-256
+   and check results in the Mac terminal. Type `APPROVE DRAFT` there to save
+   `$M/DIGEST.patch` privately. Any other input declines the save. This second
+   prompt appears only in Terminal. The launcher checks the tip again before
+   showing the diff and after confirmation. If either tip differs from the initial
+   SHA, the launcher stops without saving. Fetch and restart.
+7. The private Console result contains the model, effort, and a summary of
    at most 1 KiB: snapshot digest, outcome, test counts and review verdicts.
    It does not contain the brief, paths, source, patch, reviewer prose or raw
-   logs. Review the combined test and source diff in DIGEST.patch on the Mac.
-   A complete patch is installed without overwriting an existing file. Opus
-   approval is not owner approval. No branch, commit or PR is created.
+   logs. Existing drafts are never overwritten. “Awaiting owner approval”
+   means publication still requires separate permission. Recheck the base
+   and patch digest before publishing. The launcher creates no branch,
+   commit or PR.
 
 Ctrl+C stops the attended launcher (exit 130) without fallback or automatic
 retry. On decline or interruption before handoff, the launcher sends no result.

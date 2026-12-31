@@ -49,8 +49,9 @@ class ImplementationTest(unittest.TestCase):
             "effort": "high",
             "brief": "Return one.\nImplementation " + key,
         }
-        self.enterContext(patch("builtins.print"))
-        self.confirm = self.enterContext(patch("builtins.input", return_value="RUN"))
+        self.display = self.enterContext(patch("builtins.print"))
+        self.confirm = self.enterContext(patch("builtins.input", side_effect=["RUN", "APPROVE DRAFT"]))
+        self.base = self.enterContext(patch.object(run.sandbox, "current_base", return_value="c" * 40))
         self.enterContext(patch.object(run, "baseline", return_value="# suite\n"))
         self.verify = self.enterContext(patch.object(run, "verify"))
         self.ask = self.enterContext(patch.object(run.owner, "invoke"))
@@ -66,7 +67,7 @@ class ImplementationTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 run.implement(self.path, wrong)
         self.confirm.assert_not_called()
-        self.verify.side_effect = [(42, 2), (43, 2)]
+        self.verify.side_effect = [(42, 2, None), (43, 2, "    return 1")]
         self.ask.side_effect = [self.good, self.yes]
         updates = []
         run.implement(self.path, task, updates.append)
@@ -115,6 +116,10 @@ class ImplementationTest(unittest.TestCase):
         self.assertEqual(run.main(args), 1)
         self.assertEqual(self.out.read_bytes(), b"existing private patch")
         relay.assert_called_once()
+        self.out.unlink()
+        relay.side_effect = run.DraftDeclined
+        self.assertEqual(run.main(args), 3)
+        self.assertFalse(self.out.exists())
 
     def test_remote_install_must_be_root_owned_and_immutable_to_worker(self):
         for name in run.MODULES:
@@ -172,7 +177,7 @@ class ImplementationTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 run.implement(self.path, self.task | changed)
         self.confirm.assert_not_called()
-        self.confirm.return_value = ""
+        self.confirm.side_effect = [""]
         with self.assertRaises(ValueError):
             run.implement(self.path, self.task)
         self.path.write_bytes(self.path.read_bytes() + b" ")
@@ -182,7 +187,7 @@ class ImplementationTest(unittest.TestCase):
         self.ask.assert_not_called()
 
     def test_repair_after_failing_test_and_combined_patch(self):
-        self.verify.side_effect = [(42, 2), (42, 2), (43, 2)]
+        self.verify.side_effect = [(42, 2, None), (42, 2, "    return 2"), (43, 2, "    return 1")]
         self.ask.side_effect = [self.bad, self.good, self.yes]
         answer = run.implement(self.path, self.task)["answer"]
         self.assertIn("Awaiting owner approval", answer)
@@ -197,8 +202,60 @@ class ImplementationTest(unittest.TestCase):
         self.assertLessEqual(len(answer.encode()), 1024)
         self.assertEqual(self.ask.call_args.args[0], run.owner.MODELS["opus"])
 
+    def test_draft_requires_distinct_owner_approval_after_review(self):
+        self.confirm.side_effect = ["RUN", "RUN"]
+        self.verify.side_effect = [(42, 2, None), (43, 2, "    return 1")]
+        self.ask.side_effect = [self.good, self.yes]
+        with self.assertRaises(run.DraftDeclined):
+            run.implement(self.path, self.task)
+        self.assertIn("APPROVE DRAFT", self.confirm.call_args.args[0])
+        self.assertFalse(self.out.exists())
+
+    def test_changed_base_invalidates_draft_before_or_after_confirmation(self):
+        for revisions in (["a", "b"], ["a", "a", "b"]):
+            self.base.side_effect = [rev * 40 for rev in revisions]
+            self.verify.side_effect = [(42, 2, None), (43, 2, "    return 1")]
+            self.ask.side_effect = [self.good, self.yes]
+            self.confirm.reset_mock()
+            self.confirm.side_effect = ["RUN", "APPROVE DRAFT"]
+            with self.assertRaisesRegex(ValueError, "base"):
+                run.implement(self.path, self.task)
+            self.assertEqual(self.confirm.call_count, len(revisions) - 1)
+            self.assertFalse(self.out.exists())
+
+    def test_formatter_output_is_tested_reviewed_and_saved(self):
+        self.spec["repo"] = self.task["project"] = "Oleg-Koval/Goose-Owner"
+        raw = json.dumps(self.spec).encode()
+        key = hashlib.sha256(raw).hexdigest()
+        path = self.home / (key + ".json")
+        path.write_bytes(raw)
+        self.task["brief"] = "Return one.\nImplementation " + key
+        final = "def value():\n    return 1\n"
+        self.ask.side_effect = [json.dumps({"replacement": "    return  1"}), self.yes]
+        with (
+            patch.object(run.sandbox, "format_candidate", return_value=final) as fmt,
+            patch.object(run.sandbox, "check", side_effect=[(42, 2), (43, 2)]) as check,
+        ):
+            self.verify.side_effect = lambda key, edit, deadline: run.test_candidate(self.spec, edit)
+            summary = run.implement(path, self.task)["answer"]
+            fmt.assert_called_once_with(self.spec, "def value():\n    return  1\n")
+            check.assert_called_with(self.spec, final, attended=True)
+            fmt.return_value = "def other():\n    return 1\n"
+            with self.assertRaisesRegex(ValueError, "range"):
+                run.test_candidate(self.spec, "    return  1")
+            self.assertEqual(check.call_count, 2)
+        draft = path.with_suffix(".patch").read_text()
+        self.assertIn("+    return 1\n", draft)
+        review = self.ask.call_args.args[2]
+        self.assertIn(json.dumps(draft), review)
+        self.assertIn("Ruff", review)
+        terminal = "\n".join(str(arg) for call in self.display.call_args_list for arg in call.args)
+        for value in (draft, "c" * 40, hashlib.sha256(draft.encode()).hexdigest(), "Ruff"):
+            self.assertIn(value, terminal)
+            self.assertNotIn(value, summary)
+
     def test_interruption_during_review_stops_without_a_patch_or_repair(self):
-        self.verify.side_effect = [(42, 2), (43, 2)]
+        self.verify.side_effect = [(42, 2, None), (43, 2, "    return 1")]
         self.ask.side_effect = [self.good, KeyboardInterrupt]
         with self.assertRaises(KeyboardInterrupt):
             run.implement(self.path, self.task)
@@ -207,7 +264,7 @@ class ImplementationTest(unittest.TestCase):
         self.assertFalse(self.out.exists())
 
     def test_interruption_while_installing_draft_leaves_no_partial_patch(self):
-        self.verify.side_effect = [(42, 2), (43, 2)]
+        self.verify.side_effect = [(42, 2, None), (43, 2, "    return 1")]
         self.ask.side_effect = [self.good, self.yes]
         real_open = io.open
 
@@ -229,7 +286,7 @@ class ImplementationTest(unittest.TestCase):
         self.assertEqual(list(self.home.iterdir()), [self.path])
 
     def test_review_requires_retest_and_fresh_approval(self):
-        self.verify.side_effect = [(42, 2), (43, 2), (43, 2)]
+        self.verify.side_effect = [(42, 2, None), (43, 2, "    return 2"), (43, 2, "    return 1")]
         self.ask.side_effect = [self.bad, self.no, self.good, self.no]
         summary = run.implement(self.path, self.task)["answer"]
         self.assertIn("BLOCKED", summary)
@@ -242,7 +299,8 @@ class ImplementationTest(unittest.TestCase):
         self.assertFalse(self.out.exists())
 
     def test_wrong_baseline_suite_or_review(self):
-        for checks in ([(43, 2)], [(42, 2), (43, 1)], [(42, 2), (43, 2)]):
+        for checks in ([(43, 2, None)], [(42, 2, None), (43, 1, "    return 1")], [(42, 2, None), (43, 2, "    return 1")]):
+            self.confirm.side_effect = ["RUN"]
             self.verify.side_effect = checks
             self.ask.side_effect = [
                 self.good,
@@ -252,15 +310,27 @@ class ImplementationTest(unittest.TestCase):
                 run.implement(self.path, self.task)
             self.assertFalse(self.out.exists())
 
+    def test_worker_reply_is_bound_to_attempt_kind_and_size(self):
+        key = self.path.stem
+        with patch.object(run.subprocess, "run") as ssh:
+            for replacement in ("    return 1", None, 1, "x" * (run.LIMIT + 1)):
+                ssh.return_value.stdout = json.dumps([key, 43, 2, replacement]).encode()
+                if replacement == "    return 1":
+                    self.assertEqual(REAL_VERIFY(key, "    return  1", None), (43, 2, replacement))
+                else:
+                    with self.assertRaises(ValueError):
+                        REAL_VERIFY(key, "    return  1", None)
+
     def test_bad_evidence(self):
         with (
             patch.object(run.subprocess, "run") as ssh,
             patch.object(run, "verify", REAL_VERIFY),
         ):
             for reply in (
-                ["wrong", 43, 1],
-                [self.path.stem, 43, False],
-                [self.path.stem, 0, 1],
+                ["wrong", 43, 1, None],
+                [self.path.stem, 43, False, None],
+                [self.path.stem, 0, 1, None],
+                [self.path.stem, 42, 1, "unexpected edit"],
             ):
                 ssh.return_value.stdout = json.dumps(reply)
                 with self.assertRaises(ValueError):

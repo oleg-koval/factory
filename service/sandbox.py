@@ -15,6 +15,7 @@ from pathlib import Path
 
 POLICY = Path("/etc/factory-jobs/sandbox.json")
 BWRAP = Path("/opt/factory-tools/bin/bwrap")
+RUFF = Path("/opt/factory-tools/bin/ruff")
 MAX_BYTES = 512 * 1024
 RUNNER = "local-sandbox-v1"
 
@@ -230,64 +231,112 @@ sys.exit(1)
 """
 
 
+def _isolated(tmp, *, formatter=False):
+    mounts = limits = ()
+    if formatter:
+        mounts = ("--ro-bind", RUFF, "/ruff", "--setenv", "RAYON_NUM_THREADS", "1")
+        limits = (f"--fsize={MAX_BYTES}",)
+    return [
+        BWRAP,
+        "--die-with-parent",
+        "--new-session",
+        "--unshare-all",
+        "--unshare-user",
+        "--disable-userns",
+        "--cap-drop",
+        "ALL",
+        "--clearenv",
+        "--setenv",
+        "PATH",
+        "/usr/bin",
+        "--ro-bind",
+        "/usr/bin",
+        "/usr/bin",
+        "--ro-bind",
+        "/usr/lib",
+        "/usr/lib",
+        "--ro-bind-try",
+        "/usr/lib64",
+        "/usr/lib64",
+        "--symlink",
+        "usr/lib",
+        "/lib",
+        "--symlink",
+        "usr/lib64",
+        "/lib64",
+        "--symlink",
+        "usr/bin",
+        "/bin",
+        "--dev",
+        "/dev",
+        "--size",
+        "67108864",
+        "--tmpfs",
+        "/tmp",
+        "--ro-bind",
+        tmp,
+        "/work",
+        "--chdir",
+        "/work",
+        *mounts,
+        "--remount-ro",
+        "/",
+        "--",
+        "/usr/bin/prlimit",
+        "--cpu=15",
+        "--as=536870912",
+        "--nproc=32",
+        "--nofile=128",
+        "--core=0",
+        *limits,
+        "--",
+    ]
+
+
+def requires_ruff(spec):
+    return spec["repo"].lower() == "oleg-koval/goose-owner"
+
+
+def format_candidate(spec, source):
+    """Run the approved goose-owner checks on the two draft files only."""
+    if not requires_ruff(spec):
+        return source
+    target, test = spec["target"], spec["test"]
+    with tempfile.TemporaryDirectory() as tmp:
+        cmd = _isolated(tmp, formatter=True) + ["/ruff"]
+        options = ["--isolated", "--no-cache", "--target-version", "py39"]
+
+        def ruff(*args, data=b""):
+            # prlimit bounds stdout even for malformed inputs. Never forward diagnostics.
+            with tempfile.TemporaryFile() as output:
+                subprocess.run(
+                    [*cmd, *args], env={}, input=data, stdout=output, stderr=subprocess.DEVNULL,
+                    check=True, timeout=15,
+                )
+                output.seek(0)
+                return output.read(MAX_BYTES)
+
+        if ruff("--version").strip() != b"ruff 0.17.6":
+            raise ValueError("unexpected Ruff version")
+        final = ruff("format", *options, "--stdin-filename", target, "-", data=source.encode())
+        if not final.strip():
+            raise ValueError("empty formatted source")
+        for name, contents in ((target, final), (test, spec["files"][test].encode())):
+            path = Path(tmp) / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(contents)
+        ruff("check", *options, target, test)
+        ruff("format", "--check", *options, target, test)
+        return final.decode()
+
+
 def check(spec, source, *, attended=False):
     with tempfile.TemporaryDirectory() as tmp:
         for name, text in spec["files"].items():
             path = Path(tmp) / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes((source if name == spec["target"] else text).encode())
-        cmd = [
-            BWRAP,
-            "--die-with-parent",
-            "--new-session",
-            "--unshare-all",
-            "--unshare-user",
-            "--disable-userns",
-            "--cap-drop",
-            "ALL",
-            "--clearenv",
-            "--setenv",
-            "PATH",
-            "/usr/bin",
-            "--ro-bind",
-            "/usr/bin",
-            "/usr/bin",
-            "--ro-bind",
-            "/usr/lib",
-            "/usr/lib",
-            "--ro-bind-try",
-            "/usr/lib64",
-            "/usr/lib64",
-            "--symlink",
-            "usr/lib",
-            "/lib",
-            "--symlink",
-            "usr/lib64",
-            "/lib64",
-            "--symlink",
-            "usr/bin",
-            "/bin",
-            "--dev",
-            "/dev",
-            "--size",
-            "67108864",
-            "--tmpfs",
-            "/tmp",
-            "--ro-bind",
-            tmp,
-            "/work",
-            "--chdir",
-            "/work",
-            "--remount-ro",
-            "/",
-            "--",
-            "/usr/bin/prlimit",
-            "--cpu=15",
-            "--as=536870912",
-            "--nproc=32",
-            "--nofile=128",
-            "--core=0",
-            "--",
+        cmd = _isolated(tmp) + [
             "/usr/bin/python3",
             "-ISB",
             "-c",
@@ -432,3 +481,44 @@ if __name__ == "__main__":
     parser.add_argument("out", type=Path)
     add_scope(parser)
     print(pack(parser.parse_args()))
+
+
+def current_base(spec, before):
+    """Match the public default tip to every reviewed input, including executable bits."""
+    validate(spec)
+    # Keep URL rewrites, credential helpers and checkout settings out of the lookup.
+    with tempfile.TemporaryDirectory() as tmp:
+        result = subprocess.check_output(
+            ["git", "-c", "http.followRedirects=false", "ls-remote",
+             f"https://github.com/{spec['repo']}.git", "HEAD"],
+            cwd=tmp, timeout=15, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            env={"PATH": os.defpath, "HOME": tmp, "GIT_CONFIG_NOSYSTEM": "1",
+                 "GIT_CEILING_DIRECTORIES": str(Path(tmp).resolve().parent),
+                 "GIT_TERMINAL_PROMPT": "0"},
+        )
+    match = re.fullmatch(rb"([a-f0-9]{40})\tHEAD\n", result)
+    if not match:
+        raise ValueError("invalid public default branch")
+    tip = match[1].decode()
+    files = spec["files"] | {spec["test"]: before}
+
+    def tree(revision):
+        try:
+            return subprocess.check_output(
+                ["git", "--no-replace-objects", "ls-tree", "--full-tree", revision, "--", *files],
+                env=dict(os.environ, GIT_NO_LAZY_FETCH="1"), stderr=subprocess.DEVNULL, timeout=15,
+            ).decode().splitlines()
+        except subprocess.CalledProcessError:
+            raise ValueError("fetch the current base and retry") from None
+
+    entries = tree(tip)
+    if len(entries) != len(files) or entries != tree(spec["commit"]):
+        raise ValueError("base changed in the approved files")
+    for entry in entries:
+        mode, kind, oid, name = entry.split()
+        data = files[name].encode()
+        # Git blob IDs cover the exact bytes without worktree filters.
+        if (mode not in ("100644", "100755") or kind != "blob"
+                or hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest() != oid):
+            raise ValueError("snapshot differs from base")
+    return tip
