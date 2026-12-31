@@ -38,6 +38,63 @@ class Check(unittest.TestCase):
 """
 
 
+class BaseTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(chdir(self.enterContext(tempfile.TemporaryDirectory())))
+        subprocess.run(["git", "init", "-q"], check=True)
+        for name in ("value.py", "helper.py", "case.py"):
+            Path(name).write_text(SOURCE)
+        self.spec = {
+            "action": "implement", "runner": sandbox.RUNNER, "repo": "owner/demo",
+            "commit": self.commit(), "test_commit": "b" * 40,
+            "files": {"value.py": SOURCE, "helper.py": SOURCE, "case.py": TEST},
+            "target": "value.py", "test": "case.py", "case": "Check.test_answer",
+            "first": 2, "last": 2, "brief": "fix",
+        }
+        self.head = self.spec["commit"]
+        git = subprocess.check_output
+
+        def lookup(cmd, **kwargs):
+            if "ls-remote" in cmd:
+                self.assertEqual(cmd[-2:], ["https://github.com/owner/demo.git", "HEAD"])
+                self.assertEqual(kwargs["env"]["GIT_TERMINAL_PROMPT"], "0")
+                self.assertNotEqual(Path(kwargs["cwd"]), Path.cwd())
+                return (self.head + "\tHEAD\n").encode()
+            return git(cmd, **kwargs)
+
+        self.enterContext(patch.object(subprocess, "check_output", lookup))
+
+    def commit(self):
+        subprocess.run(["git", "add", "."], check=True)
+        subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
+                        "commit", "-qm", "test: fixture"], check=True)
+        return subprocess.check_output(["git", "rev-parse", "HEAD"]).decode().strip()
+
+    def test_unrelated_advance_and_original_test(self):
+        Path("other").touch()
+        self.head = self.commit()
+        self.assertEqual(sandbox.current_base(self.spec, SOURCE), self.head)
+        with self.assertRaises(ValueError):
+            sandbox.current_base(self.spec, TEST)
+
+    def test_source_support_test_and_mode_drift(self):
+        for name in ("value.py", "helper.py", "case.py"):
+            Path(name).write_text("changed")
+            self.head = self.commit()
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                sandbox.current_base(self.spec, SOURCE)
+            Path(name).write_text(SOURCE)
+        Path("value.py").chmod(0o755)
+        self.head = self.commit()
+        with self.assertRaises(ValueError):
+            sandbox.current_base(self.spec, SOURCE)
+
+    def test_missing_or_malformed_tip(self):
+        for self.head in ("0" * 40, "invalid"):
+            with self.assertRaises(ValueError):
+                sandbox.current_base(self.spec, SOURCE)
+
+
 class SandboxTests(unittest.TestCase):
     def setUp(self):
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -197,6 +254,76 @@ class SandboxTests(unittest.TestCase):
                 sandbox.validate(self.spec | change)
         with self.assertRaises(ValueError):
             sandbox.authorize(self.spec | {"brief": "other task"}, self.key)
+
+    def test_reviewed_formatter_isolated_and_checks_final_source_and_test(self):
+        spec = self.spec | {"repo": "Oleg-Koval/Goose-Owner"}
+        candidate = "def answer():return 0\n"
+        calls = []
+
+        def run(cmd, **kwargs):
+            calls.append(cmd)
+            self.assertIn("--unshare-all", cmd)
+            self.assertIn("--remount-ro", cmd)
+            self.assertEqual(kwargs["env"], {})
+            self.assertTrue(kwargs["check"])
+            self.assertIn("--fsize=524288", cmd)
+            if "--version" in cmd:
+                kwargs["stdout"].write(b"ruff 0.17.6\n")
+                return
+            self.assertIn("--isolated", cmd)
+            self.assertEqual(cmd[cmd.index("--target-version") + 1], "py39")
+            if "--stdin-filename" in cmd:
+                self.assertEqual(kwargs["input"], candidate.encode())
+                kwargs["stdout"].write(SOURCE.encode())
+                return
+            work = Path(cmd[cmd.index("/work") - 1])
+            self.assertEqual(cmd[-2:], ["src/value.py", "case.py"])
+            self.assertEqual((work / "src/value.py").read_text(), SOURCE)
+            self.assertEqual((work / "case.py").read_text(), TEST)
+
+        with patch("sandbox.subprocess.run", side_effect=run):
+            self.assertEqual(sandbox.format_candidate(self.spec, candidate), candidate)
+            self.assertEqual(calls, [])
+            self.assertEqual(sandbox.format_candidate(spec, candidate), SOURCE)
+        self.assertEqual(len(calls), 4)
+        self.assertIn("check", calls[2])
+        self.assertIn("--check", calls[3])
+
+    def test_formatter_requires_pinned_version_and_success(self):
+        spec = self.spec | {"repo": "oleg-koval/goose-owner"}
+        with patch("sandbox.subprocess.run"), self.assertRaises(ValueError):
+            sandbox.format_candidate(spec, SOURCE)
+        for failed in (1, 2, 3):
+            def run(cmd, failed=failed, **kwargs):
+                if "--version" in cmd:
+                    kwargs["stdout"].write(b"ruff 0.17.6\n")
+                elif launch.call_count == failed + 1:
+                    raise subprocess.CalledProcessError(1, cmd)
+                elif "--stdin-filename" in cmd:
+                    kwargs["stdout"].write(SOURCE.encode())
+
+            with (
+                patch("sandbox.subprocess.run", side_effect=run) as launch,
+                self.assertRaises(subprocess.CalledProcessError),
+            ):
+                sandbox.format_candidate(spec, "invalid syntax")
+
+    @unittest.skipUnless(os.environ.get("FACTORY_RUFF_TEST") == "1", "requires Linux Bubblewrap and Ruff")
+    def test_linux_ruff(self):
+        spec = self.spec | {"repo": "oleg-koval/goose-owner"}
+        spec["files"]["case.py"] = "assert True\n"
+        with (
+            patch.object(sandbox, "BWRAP", Path("/opt/factory-tools/bin/bwrap")),
+            patch.object(sandbox, "RUFF", Path(os.environ.get("FACTORY_TEST_RUFF", sandbox.RUFF))),
+        ):
+            self.assertEqual(sandbox.format_candidate(spec, "def answer():return 0\n"), SOURCE)
+            for bad in ("invalid syntax", "def answer():return unknown\n"):
+                with self.assertRaises(subprocess.CalledProcessError):
+                    sandbox.format_candidate(spec, bad)
+            spec["files"]["case.py"] = "assert  True\n"
+            with self.assertRaises(subprocess.CalledProcessError):
+                sandbox.format_candidate(spec, SOURCE)
+            self.assertEqual(spec["files"]["case.py"], "assert  True\n")
 
     def test_only_expected_red_then_green_can_produce_patch(self):
         for codes, outcome in (
