@@ -90,7 +90,7 @@ From Phase 0b, use `state.isolation.worktree` as cwd for every command and leaf 
 - Phase 5: max 4 invariant leaves per run, 2 concurrent; past 4, group related invariants.
 - Ask only for a material decision or a real blocker. A reversible recommended option inside the
   plan's boundary is taken, not asked: log `decision | <what> | <why>` in `receipts.md`. Missing
-  credential: name the variable and its documented location; the user sets it outside chat.
+  credential: name the variable and documented location; the user sets it outside chat.
   Never request, read, or print its value.
 
 ## Terminal states
