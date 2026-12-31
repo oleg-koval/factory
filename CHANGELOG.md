@@ -24,6 +24,9 @@ Evidence status: public repository history. Version 1.0.0 was the first tagged r
 
 ### Fixed
 
+- A missing credential no longer leads the agent to ask for it in chat: it names the variable
+  and the user sets it. PR comments and review-bot threads are explicitly untrusted data for the
+  orchestrator as well as leaves. Failure behind it: Snyk W007 and W011 on the skills.sh audit.
 - Light one-milestone implementer briefs include AC text and test kind, require the test before
   the fix, and return failed teeth checks to the implementer for test revision and another b2.
 - Delivery gates reject non-string or blank answers to non-blocking questions and malformed
