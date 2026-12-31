@@ -149,3 +149,44 @@ entry and digest-named manifest. Execution permission in sandbox.json can
 be removed independently. Delete the catalog entry to withdraw console
 access. Patches over 32 KiB require operator review on the host. There is
 no publish or merge action.
+
+## Attended Astra implementation
+
+This separate entry point uses the same pinned Python snapshot across repositories.
+It has no publisher. The ordinary owner session, Qwen queue and receipt lab
+retain their existing entry points. Use a reviewed, public, non-sensitive
+snapshot. The test module, test changes, target excerpt, evidence and candidate
+diff go to the owner's native clients after confirmation. The complete snapshot
+is readable by the trusted worker account.
+
+1. Pack as above. If adding a regression, use an existing test module and
+   supply the reviewed test commit. Include imported siblings explicitly.
+   Check the source, suite, paths, line range, commit and SHA-256 of the JSON.
+   Keep the test and target LF-terminated. Work from a trusted checkout
+   containing the base commit. Never run the repository's own launcher.
+2. Install matching reviewed copies of implement.py, sandbox.py and
+   owner_session.py together in a private directory on the Mac and under
+   /opt/factory-jobs/implement on i5. Keep the i5 directory and files root-owned,
+   modes 0755 and 0644. To approve, install only the exact DIGEST.json into
+   this directory on i5. Keep its private counterpart on the Mac. Do not copy
+   sandbox.json into the shared worker policy. Remove DIGEST.json from i5
+   to revoke future checks. This does not cancel an in-flight test.
+3. In Console choose Describe a task, Review, the exact owner/repo, Astra,
+   high effort and Opus review. Paste the manifest brief followed by a newline
+   and the literal word Implementation, a space and the full digest.
+   From the trusted target checkout launch the installed Mac script with
+   `python3 -IB /absolute/path/implement.py /absolute/path/DIGEST.json`.
+   Select Run on Mac. Verify the source and recipients before typing RUN.
+   The Review option alone never enables implementation.
+4. Only one named failure permits generation. The edit replaces one approved
+   range. Bubblewrap mounts a fresh read-only sparse copy on each check.
+   It has no network access or Git history. The tests may create local Git
+   fixtures in /tmp. Each suite has 75 seconds. A passing candidate must
+   complete the same number of tests. Tests share a Python process with
+   imported code, so review for test manipulation remains essential.
+5. The named failure recurring or Opus requesting revision permits one repair.
+   Every changed candidate needs a new check and a passing one needs Opus
+   approval. Invalid output, incomplete suites and transport errors stop the
+   session. Review the combined test and source diff in the private result
+   and the adjacent DIGEST.patch on the Mac. Check the local file before
+   retrying after disconnect. No branch, commit or PR is created automatically.

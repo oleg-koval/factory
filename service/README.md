@@ -294,3 +294,5 @@ python3 -IB /opt/factory-jobs/service/receipt_lab.py runtime dependency cache
 
 To disable, omit the flag and remove only the installed receipt runner
 and its two public blobs. No daemon or queue migration is involved.
+
+For attended Astra fixes with Opus review, use [the implementation workflow](SANDBOX.md#attended-astra-implementation).
