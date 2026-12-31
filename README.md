@@ -121,7 +121,7 @@ Sentry URL, or plain-language request. Use `resume <slug>` to continue a gated r
   installation boundary for Claude Code and Codex.
 - [`docs/product-brief.md`](docs/product-brief.md) states the product claim and its evidence boundary.
 - [`docs/how-it-works.md`](docs/how-it-works.md) is the canonical public narrative for Factory's
-  seven delivery gates and four terminal states.
+  seven delivery gates and six terminal states.
 - [`docs/podcast-brief.md`](docs/podcast-brief.md) positions the proof as a timely follow-up to
   Greg Isenberg's recent software-factory episode; it is staged and has not been sent.
 - [`docs/essay-right-to-say-not-delivered.md`](docs/essay-right-to-say-not-delivered.md) is the
@@ -149,3 +149,76 @@ user-wide skill was selected instead of the project-local copy. `factory.olegkov
 Independent adoption, performance outcomes, and a complete cross-provider run are not claimed.
 
 Built by [Oleg Koval](https://olegkoval.com/).
+
+See [private Factory jobs](service/README.md) for a single-worker queue and SSH client.
+
+### Optional phase 4 implementation with Pi
+
+In a trusted linked worktree with a sealed version 2 local plan, set
+`FACTORY_PI_MODEL` for automatic routing of attended step b. Use Pi 1.12 with
+OpenAI authentication and Zeroshot 19 for reviewed work. Preview the choice first.
+
+```bash
+export FACTORY_PI_MODEL=gpt-6.1-sol
+/absolute/factory/scripts/run.sh "$slug" --runner codex --dry-run
+/absolute/factory/scripts/run.sh "$slug" --runner codex --max 1
+```
+
+A light feature or refactor with only M1, explicit `risk: low` and no INV IDs uses
+one direct Pi launch. Other plans, including missing risk labels, use a Pi worker
+and two parallel reviewers via Zeroshot, up to three attempts. The original
+`FACTORY_ZEROSHOT_MODEL` takes precedence and forces review. Unset both variables
+for the usual implementer. Codex or Claude coordinates the session. Factory keeps
+regression checks, commits, budget accounting and delivery. Routing never retries
+a failed graph on the cheaper path. Inspect the worktree and receipts on failure.
+
+Set `FACTORY_PI_BIN` to an absolute path for a custom installation. Otherwise
+Factory checks `~/.pi/agent/bin/pi` before PATH and validates the CLI and OpenAI
+readiness before charging a leaf. A sandbox that denies Pi profile locks gets a
+private temporary profile without global extensions. Use a writable dedicated
+`PI_CODING_AGENT_DIR` if you require those extensions. The temporary profile uses
+an environment API key or the current OpenAI access token without refresh authority.
+Renew expired credentials outside the sandbox. Model network access and writable
+Zeroshot state are still required. Each launch consumes usage. Preview plans and
+overnight execution are unsupported.
+
+For recurring verified causes, see the [receipt analysis and regression workflow](references/improvement-pilot.md).
+
+### Overnight steps (opt in)
+
+To try it safely first, follow the [worked example](docs/overnight-example.md).
+
+Use a dedicated clone outside temporary directories with reflogs enabled. Choose
+the branch factory-night/SLUG/work at isolation. After attended intake and
+plan approval through phase 3, run from the isolated
+linked worktree. Keep the approved scope digest outside the agent workspace.
+
+```sh
+slug=demo
+pin=$(shasum -a 256 ".factory/$slug/scope-lock.json" | cut -d' ' -f1)
+python3 /absolute/factory/scripts/overnight.py "$slug" "$pin"
+# Add --step for one local Codex session.
+```
+
+The last JSON line is the receipt. Only ready permits another step. A review
+means phase 5 passed and still requires attended phase 6. Reconcile blocked
+runs before retrying. Use Fleet's goal scheduler for timeouts and stall limits.
+Use a trusted dedicated worker without publishing credentials or external
+tools. Workspace-write also receives the linked Git directory, object store and the
+per-goal ref and reflog directories. Do not share the clone with unrelated work.
+Validate local commits on the target sandbox before relying on milestones.
+Never loosen isolation to force progress. Do not edit the run concurrently.
+
+Overnight mode accepts local-only plans. A sealed plan with a preview
+checkpoint returns to attended Factory even if a worker wrote a verification
+receipt. Leave at least three leaf slots for admission. Before every spawn,
+including retries, the orchestrator must reserve one leaf with
+`python3 /absolute/factory/scripts/charge.py .factory/SLUG/state.json leaves`.
+Do not spawn if reservation fails. This replaces the ordinary post-spawn
+increment. The CLI relies on the orchestrator following this dispatch protocol.
+
+An interrupted or failed step can leave a `factory-night-SLUG.pending` marker
+under `git rev-parse --git-common-dir`. It records the pre-step revision.
+Confirm the worker stopped, compare HEAD and the diff with the marker, and
+reconcile milestone commits, receipts and budget in attended Factory. Only
+then remove that run's marker and recheck without `--step`.

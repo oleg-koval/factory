@@ -1,10 +1,8 @@
 # Phase 5: proof and whole-change review
 
-All four steps run in `state.isolation.worktree`.
+Run every step in `state.isolation.worktree`.
 
-Diff review misses defects outside changed hunks: surrounding types, pagination guards, other
-state writers, and upstream callers. Phase 5 reviews the whole change from three angles; only one
-reads the diff.
+Review full files, other state writers and upstream callers.
 
 ## 1. Proof against the baseline
 
@@ -59,11 +57,14 @@ The brief names the scope explicitly, and it is larger than the diff:
 - human plan section 4 (what will not change) as a hard boundary;
 - `state.baseline`, so "green" is a comparison.
 
-Read the saved review.
+Read the saved review. Verify each finding against the code and approved scope.
+Escalate Critical findings under the verdict rule below. For other confirmed behavior
+bugs, reproduce the failure and add a regression test. Record the test ID, command,
+failure before the fix, passing output after it and baseline comparison in `receipts.md`.
+If reproduction or testing is infeasible, record why, alternative evidence and remaining gaps.
 
 An absence claim ("no casts", "none found", "clean") from any leaf counts only with the command
-and its output. Re-run at least one per review before accepting the verdict it feeds: a delegated
-review once reported zero casts on a diff that added twenty-three.
+and its output. Re-run at least one per review before accepting its verdict.
 
 **Verdict rule.** Findings here should be small. Any Critical finding is a **plan failure**: quote
 the finding and its proof, do not patch, and ask the user to amend the human plan (back to Phase
@@ -88,8 +89,7 @@ covers, and this instruction:
 A leaf that reports "holds" with no named enforcing line has not done the pass; send it back once
 with that sentence quoted. A constructed break is a Critical finding, verdict rule in step 3.
 
-The pass exists because a passing suite proves only the orderings the tests happen to run, and
-the expensive concurrency defects live in the orderings nobody wrote a test for.
+Passing tests prove only the orderings they exercise.
 
 ## 5. Polish
 

@@ -1,0 +1,26 @@
+name: Feature request
+description: Propose a change to Factory before writing code
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What you actually hit, and what does not work for you today. Not the proposed solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: How would this solve the problem, and why is it worth the added code?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance_criteria
+    attributes:
+      label: Acceptance criteria
+      description: A list of observable conditions that would make this complete. A PR must show evidence for each one.
+      placeholder: "- [ ] ..."
+    validations:
+      required: true

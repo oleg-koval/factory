@@ -33,6 +33,12 @@ cancelled or ambiguous required checks, head mismatch and an unmerged closed PR 
 Set the requested terminal only after the gate passes. `delivered` also needs every
 question answered. Unanswered non-blocking questions belong in the gaps report.
 
+If GitHub reports no required status checks, ask the repository owner to require an
+existing check on the base branch. Optional checks alone cannot prove delivery. If
+effective branch rules are unavailable, verify GitHub CLI access and the rules response.
+If required contexts disagree with the reported checks, inspect the jobs on the recorded
+head. Each case blocks delivery until the gate can verify a complete set.
+
 ## Pre-undraft review
 
 Review bots run on PR open and on later pushes, and each round can cost money. Role

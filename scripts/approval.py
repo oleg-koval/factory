@@ -30,7 +30,7 @@ def snapshot(path, base=None):
         raise ValueError("approval worktree has no changes")
     patch = subprocess.check_output(
         ["git", "-C", str(path), "diff", "--binary", "--no-ext-diff", "--no-textconv",
-         "--no-renames", "--ignore-submodules=none", base, tree, "--"], timeout=60,
+         "--no-renames", "--ignore-submodules=none", "--submodule=short", base, tree, "--"], timeout=60,
     )
     digest = hashlib.sha256(base.encode() + b"\0" + head.encode() + b"\0" + tree.encode() + b"\0" + patch).hexdigest()
     return head, tree, patch, digest

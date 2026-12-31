@@ -128,8 +128,10 @@ The executable terminal gate then reads the record. It checks state shape and si
 questions, acceptance criteria, isolation, consent, receipts, budgets, and agreement between the
 requested terminal and the terminal already recorded by the run.
 
-The four outcomes are:
+The six outcomes are documented in the [delivery contract](../references/delivery.md).
 
+- `ready-for-commit`: the work passed its local gates and remains unpushed.
+- `pending-delivery`: the open PR has pending or failing required checks on its exact head.
 - `delivered`: every acceptance criterion is met and the terminal gate passes.
 - `delivered-with-gaps`: at least one check is unrunnable, every gap is named, and the user has
   explicitly accepted those gaps.

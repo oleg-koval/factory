@@ -9,7 +9,18 @@ case = os.environ.get("FACTORY_GH_FIXTURE", "green")
 if case == "offline":
     sys.exit(1)
 if "graphql" not in sys.argv:
-    print('[ [{"type":"workflows"}] ]' if case == "required-workflow" else "[[]]")
+    if case == "rules-offline":
+        sys.exit(1)
+    ci = {"type": "required_status_checks", "parameters": {"required_status_checks": [{"context": "ci"}]}}
+    rules = {
+        "required-workflow": [[{"type": "workflows"}]],
+        "rules-malformed": [[{"type": "required_status_checks", "parameters": {"required_status_checks": {}}}]],
+        "rules-only": [[], [ci]],
+        "rules-null-type": [[ci, {"type": None}]],
+        "rules-blank-context": [[ci, {"type": "required_status_checks", "parameters": {
+            "required_status_checks": [{"context": "   "}]}}]],
+    }
+    print(json.dumps(rules.get(case, [[]])))
     sys.exit(0)
 
 number = int(next(arg.split("=")[1] for arg in sys.argv if arg.startswith("number=")))
@@ -30,4 +41,17 @@ pr = {
         "contexts": {"pageInfo": pagination, "nodes": checks},
     }}}]},
 }
-print(json.dumps({"data": {"repository": {"nameWithOwner": "owner/repo", "pullRequest": pr}}}))
+if case.startswith("policy-") or case.startswith("rules-"):
+    pr["baseRef"]["branchProtectionRule"] = None
+    pr["mergedAt"] = "2026-10-01T12:00:00Z"
+    checks[0]["isRequired"] = case in {"policy-conflict", "rules-only", "rules-null-type", "rules-blank-context"}
+if case == "policy-no-rollup":
+    pr["commits"]["nodes"][0]["commit"]["statusCheckRollup"] = None
+response = {"data": {"repository": {"nameWithOwner": "owner/repo", "pullRequest": pr}}}
+if case in {"null-pagination", "partial-graphql"}:
+    pr["mergedAt"] = "2026-10-01T12:00:00Z"
+    if case == "null-pagination":
+        pagination["hasNextPage"] = None
+    else:
+        response["errors"] = [{"message": "partial result"}]
+print(json.dumps(response))

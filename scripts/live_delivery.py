@@ -59,22 +59,39 @@ def required_contexts(repository, pr, expected_base):
     classic = pr["baseRef"]["branchProtectionRule"]
     if pr["baseRefName"] != expected_base:
         raise ValueError(f"PR base mismatch: expected {expected_base!r}, observed {pr['baseRefName']!r}")
-    expected = set(classic["requiredStatusCheckContexts"]) if classic else set()
     branch = quote(pr["baseRefName"], safe="")
-    rules = read_gh(f"repos/{repository}/rules/branches/{branch}?per_page=100", "--paginate", "--slurp")
-    if not isinstance(rules, list) or not rules or not all(isinstance(page, list) for page in rules):
-        raise ValueError("effective branch rules unavailable")
-    for page in rules:
-        for rule in page:
-            if rule["type"] == "required_status_checks":
-                expected.update(check["context"] for check in rule["parameters"]["required_status_checks"])
-            elif rule["type"] == "workflows":
-                raise ValueError("required workflow coverage cannot be verified from status checks")
+    try:
+        rules = read_gh(f"repos/{repository}/rules/branches/{branch}?per_page=100", "--paginate", "--slurp")
+    except ValueError as error:
+        raise ValueError("effective branch rules unavailable: check gh access to the base branch") from error
+    try:
+        names = classic["requiredStatusCheckContexts"] if classic is not None else []
+        if not isinstance(names, list):
+            raise TypeError
+        expected = set(names)
+        if not isinstance(rules, list) or not rules or not all(isinstance(page, list) for page in rules):
+            raise TypeError
+        for page in rules:
+            for rule in page:
+                kind = rule["type"]
+                if not isinstance(kind, str) or not kind.strip():
+                    raise TypeError
+                if kind == "required_status_checks":
+                    checks = rule["parameters"]["required_status_checks"]
+                    if not isinstance(checks, list):
+                        raise TypeError
+                    expected.update(check["context"] for check in checks)
+                elif kind == "workflows":
+                    raise ValueError("required workflow coverage cannot be verified from status checks")
+        if any(not isinstance(name, str) or not name.strip() for name in expected):
+            raise TypeError
+    except (KeyError, TypeError) as error:
+        raise ValueError("effective branch rules unavailable: verify GitHub returned valid rules") from error
     return expected
 
 
 def check_verdict(contexts, expected):
-    if contexts["pageInfo"]["hasNextPage"]:
+    if contexts["pageInfo"]["hasNextPage"] is not False:
         raise ValueError("required-check evidence incomplete")
     checks = {}
     for row in contexts["nodes"]:
@@ -88,7 +105,9 @@ def check_verdict(contexts, expected):
         status = row.get("status")
         state = row["conclusion"] if status == "COMPLETED" else status or row["state"]
         checks[name] = {"state": state, "url": row.get("detailsUrl") or row.get("targetUrl")}
-    if not expected or checks.keys() != expected:
+    if not expected and not checks:
+        raise ValueError("no required status checks configured: ask the owner to require a check on the base branch")
+    if checks.keys() != expected:
         raise ValueError("missing or ambiguous required-check evidence")
     values = {check["state"] for check in checks.values()}
     if not values <= SUCCESS | PENDING | FAILURE:
@@ -104,7 +123,10 @@ def observe(owner, repo, number, head, expected_base):
                 "-f", f"repo={repo}", "-F", f"number={number}"]
         if cursor:
             args += ["-f", f"cursor={cursor}"]
-        data = read_gh(*args)["data"]["repository"]
+        response = read_gh(*args)
+        if not isinstance(response, dict) or response.get("errors"):
+            raise ValueError("GitHub GraphQL response incomplete")
+        data = response["data"]["repository"]
         pr = data["pullRequest"]
         if data["nameWithOwner"].lower() != repository.lower() or pr["number"] != number:
             raise ValueError("GitHub reported a different repository or PR number")
@@ -120,10 +142,11 @@ def observe(owner, repo, number, head, expected_base):
         commits = pr["commits"]["nodes"]
         if len(commits) != 1 or commits[0]["commit"]["oid"] != head:
             raise ValueError("required-check evidence is not bound to the recorded head")
-        contexts = commits[0]["commit"]["statusCheckRollup"]["contexts"]
+        rollup = commits[0]["commit"]["statusCheckRollup"]
+        contexts = rollup["contexts"] if rollup is not None else {"nodes": [], "pageInfo": {"hasNextPage": False}}
         nodes = list(contexts["nodes"])
         seen_cursors = set()
-        while contexts["pageInfo"]["hasNextPage"]:
+        while contexts["pageInfo"]["hasNextPage"] is True:
             cursor = contexts["pageInfo"].get("endCursor")
             if not isinstance(cursor, str) or not cursor or cursor in seen_cursors:
                 raise ValueError("required-check pagination did not advance")
@@ -136,7 +159,7 @@ def observe(owner, repo, number, head, expected_base):
             contexts = next_commits[0]["commit"]["statusCheckRollup"]["contexts"]
             nodes.extend(contexts["nodes"])
         expected = required_contexts(repository, pr, expected_base)
-        verdict, checks = check_verdict({"pageInfo": {"hasNextPage": False}, "nodes": nodes}, expected)
+        verdict, checks = check_verdict({"pageInfo": contexts["pageInfo"], "nodes": nodes}, expected)
         confirmed = page(PR_QUERY)
         if any(confirmed[field] != pr[field] for field in PR_FIELDS):
             raise ValueError("PR changed before the delivery verdict could be confirmed")

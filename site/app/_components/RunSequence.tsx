@@ -76,10 +76,10 @@ export function RunSequence() {
     <div className="run-sequence" id="run-flow" role="region" aria-label="Illustrated Factory delivery flow">
       <div className="run-sequence-topline">
         <div>
-          <p className="eyebrow">Run the ticket / interactive specimen</p>
-          <h3>See where the run stops.</h3>
+          <p className="eyebrow">Interactive example</p>
+          <h3>Try approving a plan.</h3>
         </div>
-        <p>Illustrative sequence. No agent or code runs in this browser.</p>
+        <p>This demo simulates a run. It won’t start an agent or change your code.</p>
       </div>
 
       <div className="run-sequence-track" aria-hidden="true">
@@ -107,7 +107,7 @@ export function RunSequence() {
               <strong className={`run-sequence-stamp is-${ending}`}>
                 {ending === "intentionally-unchanged" ? "UNCHANGED" : ending.toUpperCase()}
               </strong>
-              <span>{ending === "blocked" ? "Questions remain. The run cannot advance." : ending === "intentionally-unchanged" ? "The diagnosis shows no code change is needed." : "Every criterion has evidence and the terminal gate passes."}</span>
+              <span>{ending === "blocked" ? "Questions remain. The run cannot advance." : ending === "intentionally-unchanged" ? "The diagnosis shows no code change is needed." : "All criteria proven, all questions answered. Required checks passed on the merged PR’s exact commit."}</span>
             </p>
           ) : (
             <p><strong>{active?.receipt ?? "Ticket awaiting intake"}</strong><span>{active?.detail ?? "Start the sequence to see the gates."}</span></p>

@@ -5,13 +5,16 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Nothing is skipped when main is unchanged: a new advisory can break it without a commit.
+  schedule:
+    - cron: "23 3 * * *"
 
 permissions:
   contents: read
 
 jobs:
   skill:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -26,6 +29,8 @@ jobs:
           sudo apt-get install --yes --no-install-recommends zsh
       - name: Run structural and behavioral gates
         run: zsh tests/check.sh
+      - name: Test contributor governance rules
+        run: node --test tests/contributor-governance.test.mjs
 
   site:
     runs-on: ubuntu-latest

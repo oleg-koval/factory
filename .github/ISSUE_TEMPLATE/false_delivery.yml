@@ -32,3 +32,9 @@ body:
     attributes:
       label: What check would have caught it
       description: Optional. A concrete, executable check is more useful than a general principle.
+  - type: textarea
+    id: acceptance_criteria
+    attributes:
+      label: Acceptance criteria
+      description: Optional when reporting. Needed before someone outside the project opens a PR for this issue.
+      placeholder: "- [ ] ..."

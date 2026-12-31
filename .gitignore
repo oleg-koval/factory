@@ -2,3 +2,4 @@
 .superdesign/tmp/
 __pycache__/
 *.pyc
+.revmux/tasks/

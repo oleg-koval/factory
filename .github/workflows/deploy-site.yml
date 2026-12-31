@@ -6,6 +6,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Nothing is skipped when main is unchanged: a new advisory can break it without a commit.
+  schedule:
+    - cron: "41 3 * * *"
 
 permissions:
   contents: read

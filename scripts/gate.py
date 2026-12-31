@@ -205,10 +205,12 @@ def read_matrix(run_dir: str, reasons: list[str]) -> list[tuple[str, str]]:
     results: list[tuple[str, str]] = []
 
     for cells in rows[header_index + 1:]:
-        if len(cells) <= status_column:
+        if set("".join(cells)) <= set("-: "):
             continue
 
-        if set("".join(cells)) <= set("-: "):
+        if len(cells) <= status_column:
+            if cells and cells[0] and cells[0].lower() != "ac":
+                fail(reasons, f"ac-matrix.md row {cells[0]!r} has no status column")
             continue
 
         ac = cells[0]

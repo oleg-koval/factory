@@ -64,9 +64,11 @@ supported completion claim and an unsupported one.
 
 ## "Blocked" is a product feature
 
-A reliable agent needs more than success and failure. Factory uses four explicit terminal
+A reliable agent needs more than success and failure. Factory uses six explicit terminal
 states:
 
+- `ready-for-commit`: the work passed its local gates and remains unpushed.
+- `pending-delivery`: the open PR has pending or failing required checks on its exact head.
 - `delivered`: every acceptance criterion was proven and the terminal gate passed.
 - `delivered-with-gaps`: the change is ready, but named checks could not run and the user
   explicitly accepted those gaps.

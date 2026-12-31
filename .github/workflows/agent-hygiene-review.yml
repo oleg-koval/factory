@@ -11,12 +11,12 @@ permissions:
 
 jobs:
   agent-hygiene:
-    uses: oleg-koval/workflows/.github/workflows/agent-hygiene-review.yml@c26f8e9203af25881b3fee85b218ec8ffbd1c6fb # workflows main (#36)
+    uses: oleg-koval/workflows/.github/workflows/agent-hygiene-review.yml@12809ec2d6f3c75dbe95d77a0917d4df8308920c # workflows main (#36)
     with:
       min-score: 75
 
   secret-scan:
-    uses: oleg-koval/workflows/.github/workflows/secret-scan-gitleaks.yml@c26f8e9203af25881b3fee85b218ec8ffbd1c6fb # workflows v1
+    uses: oleg-koval/workflows/.github/workflows/secret-scan-gitleaks.yml@12809ec2d6f3c75dbe95d77a0917d4df8308920c # workflows v1
 
   scorecard:
     permissions:
@@ -24,7 +24,7 @@ jobs:
       actions: read
       security-events: write
       id-token: write
-    uses: oleg-koval/workflows/.github/workflows/scorecard.yml@c26f8e9203af25881b3fee85b218ec8ffbd1c6fb # workflows main (#36)
+    uses: oleg-koval/workflows/.github/workflows/scorecard.yml@12809ec2d6f3c75dbe95d77a0917d4df8308920c # workflows main (#36)
     with:
       publish-results: false
 

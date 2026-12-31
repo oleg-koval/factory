@@ -164,6 +164,17 @@ done
 grep -q "change-scan.sh" $f5 || f "phase 5 does not run the change scan"
 python3 -c "import ast;ast.parse(open('$root/scripts/gate.py').read())" || f "gate.py does not parse"
 python3 -c "import ast;ast.parse(open('$root/scripts/status.py').read())" || f "status.py does not parse"
+python3 "$root/tests/test_lessons.py" || f "lesson recurrence checks failed"
+python3 "$root/tests/test_jobs.py" || f "private job service failed"
+python3 "$root/tests/test_sandbox.py" || f "sandbox approvals failed"
+python3 "$root/tests/test_provider.py" || f "provider controls failed"
+python3 "$root/tests/test_subscription.py" || f "subscription operator checks failed"
+python3 "$root/tests/test_receipt_lab.py" || f "receipt experiment checks failed"
+python3 "$root/tests/test_implement.py" || f "attended implementation failed"
+python3 "$root/tests/test_owner_session.py" || f "attended owner session failed"
+python3 "$root/tests/test_agent.py" || f "AgentOS client failed"
+python3 "$root/tests/test_learning.py" || f "learning evidence failed"
+python3 "$root/tests/test_metrics.py" || f "private job metrics failed"
 python3 "$root/tests/test_status.py" || f "status output/legacy behavior failed"
 python3 -c "import ast;ast.parse(open('$root/scripts/hard-rules.py').read())" || f "hard-rules.py does not parse"
 bash -n $root/scripts/change-scan.sh || f "change-scan.sh does not parse"
@@ -427,7 +438,20 @@ with tempfile.TemporaryDirectory() as d:
     assert code == 0 and "GATE: PASS" in out, out
     state["gaps"]["accepted_by"] = None
     state["terminal"] = None
+    os.environ["FACTORY_GH_FIXTURE"] = "rules-only"
+    write(d, answered, "met")
+    code, out = run(d, "delivered")
+    assert code == 0 and "GATE: PASS" in out, out
     for case, reason in {
+        "null-pagination": "required-check evidence incomplete",
+        "partial-graphql": "GitHub GraphQL response incomplete",
+        "policy-empty": "no required status checks configured",
+        "policy-no-rollup": "no required status checks configured",
+        "policy-conflict": "missing or ambiguous",
+        "rules-offline": "effective branch rules unavailable",
+        "rules-malformed": "effective branch rules unavailable",
+        "rules-null-type": "effective branch rules unavailable",
+        "rules-blank-context": "effective branch rules unavailable",
         "changed": "head mismatch",
         "changed-after-checks": "PR changed before the delivery verdict",
         "missing-cursor": "pagination did not advance",
@@ -569,6 +593,13 @@ with tempfile.TemporaryDirectory() as d:
     state["next"] = None
     state["milestones"] = [{"id": "M1", "status": "done", "sha": "abc1234"}]
 
+    # A truncated AC row without a status column blocks delivery instead of disappearing.
+    write(d, answered, "met")
+    with open(os.path.join(d, "ac-matrix.md"), "a") as handle:
+        handle.write("| AC-2 | test-2 | unit |\n")
+    code, out = run(d, "delivered")
+    assert code == 1 and "AC-2" in out, out
+
     # phase 2: human-plan.md lacking Flag key:
     write(d, answered, "met")
     open(os.path.join(d, "human-plan.md"), "w").write("## What is wrong\nsomething\n")
@@ -581,6 +612,10 @@ python3 "$root/tests/test_claims.py" || f "remote reservation behavior failed"
 
 # Final review: every blocked exit routes to Phase 6
 python3 "$root/tests/test_scope_and_ideas.py" || f "scope and deferred-idea behavior failed"
+python3 -m unittest discover -s "$root/tests" -p test_overnight.py || f "overnight execution failed"
+# SKILL.md and the overnight prompt must agree, or a worker double-counts or skips the reservation.
+grep -A1 '^- Per leaf spawn:' "$root/SKILL.md" | grep -qF 'Overnight: reserve first with `scripts/charge.py` instead.' || f "SKILL.md does not reserve overnight leaves through charge.py"
+grep -qE 'Before EACH leaf spawn, including retries, run .*scripts/charge\.py.* leaves\. Only spawn on success' "$root/scripts/run.sh" || f "overnight prompt does not reserve leaves through charge.py"
 for p in phase-1-diagnosis phase-2-human-plan phase-4-milestones; do
   grep -q 'terminal: blocked`, go to Phase 6' "$root/references/$p.md" || f "$p blocked exit does not route to Phase 6"
 done

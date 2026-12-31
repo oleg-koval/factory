@@ -1,0 +1,28 @@
+[Unit]
+Description=Factory single worker
+Requires=factory-jobs.socket
+After=factory-jobs.socket
+
+[Service]
+Type=exec
+User=factory-jobs
+CapabilityBoundingSet=
+StateDirectory=factory-jobs
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/factory-jobs
+Environment=PATH=/opt/factory-tools/bin:/opt/factory-tools/node_modules/.bin:/usr/bin:/bin
+ExecStart=/usr/bin/python3 -IB /opt/factory-jobs/service/jobs.py
+Restart=on-failure
+KillMode=control-group
+TimeoutStopSec=15
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+UMask=0077
+TasksMax=128
+CPUQuota=100%
+MemoryMax=2G
