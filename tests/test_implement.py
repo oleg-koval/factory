@@ -56,6 +56,62 @@ class ImplementationTest(unittest.TestCase):
         self.yes = '{"verdict":"approve","reason":"Correct"}'
         self.no = json.dumps({"verdict": "revise", "reason": "private reviewer note " + "🚫" * 1400})
 
+    def test_exact_implementation_profile_and_legacy_separation(self):
+        task = self.task | {"goal": "Implement", "profile": self.path.stem, "brief": self.spec["brief"]}
+        for wrong in (self.task | {"profile": self.path.stem}, task | {"profile": "a" * 64},
+                      task | {"brief": self.task["brief"]}, task | {"project": "owner/other"}):
+            with self.assertRaises(ValueError):
+                run.implement(self.path, wrong)
+        self.confirm.assert_not_called()
+        self.verify.side_effect = [(42, 2), (43, 2)]
+        self.ask.side_effect = [self.good, self.yes]
+        updates = []
+        run.implement(self.path, task, updates.append)
+        self.assertEqual(updates, ["confirming", "running"])
+        self.assertTrue(self.out.is_file())
+
+    def test_release_preflight_before_relay(self):
+        self.enterContext(patch.object(run, "INSTALL", self.home))
+        self.enterContext(patch.object(run.sys.stdin, "isatty", return_value=True))
+        self.enterContext(patch.object(run.sys.stdout, "isatty", return_value=True))
+        relay = self.enterContext(patch.object(run.owner, "relay", return_value=0))
+        remote = self.enterContext(patch.object(run.subprocess, "check_output"))
+
+        def install(revision):
+            for name in run.MODULES:
+                (self.home / name).write_bytes((revision + name).encode())
+            remote.side_effect = [(self.home / name).read_bytes() for name in run.MODULES]
+            release = run.manifest(revision)
+            remote.side_effect = None
+            self.assertEqual(release["revision"], revision)
+            (self.home / "release.json").write_text(json.dumps(release))
+            remote.return_value = "".join(
+                f"{digest}  {name}\n" for name, digest in release["files"].items()
+            ).encode()
+
+        args = [str(self.path)]
+        self.assertEqual(run.main(args), 1)
+        remote.assert_not_called()
+        install("a" * 40)
+        current = remote.return_value
+        (self.home / "owner_session.py").write_text("stale")
+        self.assertEqual(run.main(args), 1)
+        install("a" * 40)
+        remote.return_value = b"stale\n" + current
+        self.assertEqual(run.main(args), 1)
+        relay.assert_not_called()
+        remote.return_value = current
+        self.assertEqual(run.main(args), 0)
+        self.assertEqual(relay.call_args.kwargs, {"v2": True, "profile": self.path.stem})
+        install("b" * 40)
+        self.assertEqual(run.main(["--preflight"]), 0)
+        install("a" * 40)
+        self.assertEqual(run.main(["--preflight"]), 0)
+        self.out.write_bytes(b"existing private patch")
+        self.assertEqual(run.main(args), 1)
+        self.assertEqual(self.out.read_bytes(), b"existing private patch")
+        relay.assert_called_once()
+
     def test_scoped_consent(self):
         for changed in (
             {"brief": "other"},
@@ -119,9 +175,8 @@ class ImplementationTest(unittest.TestCase):
                 stream.write = interrupted_write
             return stream
 
-        with patch.object(io, "open", side_effect=interrupted_open):
-            with self.assertRaises(KeyboardInterrupt):
-                run.implement(self.path, self.task)
+        with patch.object(io, "open", side_effect=interrupted_open), self.assertRaises(KeyboardInterrupt):
+            run.implement(self.path, self.task)
         self.assertFalse(self.out.exists())
         self.assertEqual(list(self.home.iterdir()), [self.path])
 
