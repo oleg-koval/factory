@@ -90,6 +90,20 @@ class PreparationTest(unittest.TestCase):
             self.assertEqual(cmd[-2], "--")
         self.assertEqual(sum(cmd[-1] == "src/helper/__init__.py" for cmd in lookups), 1)
 
+    def test_bare_namespace_requires_an_included_module(self):
+        Path("pkg").mkdir()
+        Path("pkg/item.py").write_text("VALUE = 1\n")
+        Path("pkg/unrelated.py").write_text("other = 2\n")
+        Path("case.py").write_text("import pkg\n")
+        self.commit()
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            prepare.prepare(self.args)
+        Path("case.py").write_text("import pkg\nfrom pkg.item import VALUE\n")
+        self.commit()
+        files = json.loads(self.snapshot().read_bytes())["files"]
+        self.assertIn("pkg/item.py", files)
+        self.assertNotIn("pkg/unrelated.py", files)
+
     def test_relative_import_of_package_attribute(self):
         imports = prepare.dependencies(
             "pkg/worker.py", "from . import VALUE", {"pkg/__init__.py"}, []

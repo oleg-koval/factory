@@ -42,7 +42,7 @@ class TrackedPaths:
         return self.cache[path]
 
 
-def dependencies(path, source, tracked, roots):
+def dependencies(path, source, tracked, roots, namespaces=None):
     """Resolve ordinary imports against committed modules without importing them."""
     parent = Path(path).parent
 
@@ -93,9 +93,12 @@ def dependencies(path, source, tracked, roots):
                             found = True
                             yield child
             if not found and not standard:
-                raise ValueError(
-                    f"unresolved local import in {path} line {node.lineno}"
-                )
+                message = f"unresolved local import in {path} line {node.lineno}"
+                if not direct or namespaces is None:
+                    raise ValueError(message)
+                # Resolve namespace directories after collecting concrete modules.
+                candidates = [base.joinpath(*module.split(".")) for base in bases]
+                namespaces.append((candidates, message))
 
 
 def prepare(args):
@@ -106,12 +109,13 @@ def prepare(args):
     # Test suites sometimes add a source directory to sys.path. Only consider
     # directories already identified by the operator. Never evaluate path code.
     roots = sorted({Path(name).parent for name in files if name.endswith(".py")})
+    namespaces = []
     todo = list(files)
     while todo:
         path = todo.pop()
         if not path.endswith(".py"):
             continue
-        for module in dependencies(path, files[path], tracked, roots):
+        for module in dependencies(path, files[path], tracked, roots, namespaces):
             for name in [
                 module,
                 *(folder / "__init__.py" for folder in module.parents if folder.parts),
@@ -136,6 +140,15 @@ def prepare(args):
                         ["git", "cat-file", "blob", blob], timeout=15
                     ).decode()
                     todo.append(relative)
+    directories = {
+        parent
+        for name in files
+        if name.endswith(".py")
+        for parent in Path(name).parents
+    }
+    for candidates, message in namespaces:
+        if directories.isdisjoint(candidates):
+            raise ValueError(message)
     # Check every discovered entry is regular and reject a moved base between reads.
     args.include = sorted(set(files) - {args.target, args.test})
     raw = sandbox.snapshot(args)
