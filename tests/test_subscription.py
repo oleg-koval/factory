@@ -283,6 +283,31 @@ class SessionProgressTests(unittest.TestCase):
             self.owner.perform({"profile": "a"*64, "goal": "Review"})
         self.input.assert_not_called()
 
+    def test_unavailable_focus_marker_still_confirms_once(self):
+        self.tty.return_value = True
+        events = []
+        with patch.object(sys, "platform", "darwin"), patch.object(Path, "mkdir", side_effect=PermissionError):
+            self.owner.confirm_run("Confirm", events.append)
+        self.input.assert_called_once_with("Confirm")
+        self.assertEqual(events, ["confirming", "running"])
+
+    def test_competing_marker_preserves_owner_and_input_error(self):
+        self.tty.return_value = True
+        events = []
+        self.input.side_effect = OSError("input failed")
+        with tempfile.TemporaryDirectory() as home, patch.object(self.owner, "HOME", Path(home)), \
+                patch.object(sys, "platform", "darwin"), patch.object(os, "ttyname", return_value="/dev/ttys001"):
+            marker = Path(home) / ".local/state/factory/pending"
+            with self.owner.pending_terminal():
+                original = marker.read_text()
+                self.assertEqual(original, f"{os.getpid()} /dev/ttys001")
+                with self.assertRaisesRegex(OSError, "input failed"):
+                    self.owner.confirm_run("Confirm", events.append)
+                self.assertEqual(marker.read_text(), original)
+            self.assertEqual(marker.read_text(), "")
+        self.input.assert_called_once_with("Confirm")
+        self.assertEqual(events, ["confirming"])
+
     def test_focus_ignores_stale_terminal(self):
         with tempfile.TemporaryDirectory() as home, patch.object(self.owner, "HOME", Path(home)), \
                 patch.object(sys, "platform", "darwin"), patch.object(subprocess, "run") as script:

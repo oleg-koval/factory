@@ -18,6 +18,10 @@ def dependencies(path, source, tracked, roots):
     parent = Path(path).parent
 
     def resolve(base, module):
+        if not module:
+            # A relative import can refer to an attribute defined by the package.
+            init = base / "__init__.py"
+            return init if str(init) in tracked else None
         stem = base.joinpath(*module.split("."))
         package = stem / "__init__.py"
         file = stem.with_suffix(".py")
@@ -45,7 +49,7 @@ def dependencies(path, source, tracked, roots):
                 continue
             found = False
             for base in bases:
-                match = resolve(base, module) if module else None
+                match = resolve(base, module)
                 if match is not None:
                     found = True
                     yield match

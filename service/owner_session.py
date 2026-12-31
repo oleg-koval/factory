@@ -188,18 +188,30 @@ def pending_terminal():
     if sys.platform != "darwin" or not sys.stdin.isatty():
         yield
         return
-    directory = HOME / ".local/state/factory"
-    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-    fd = os.open(directory / "pending", os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(fd, "w") as stream:
+    fd = None
+    try:
+        directory = HOME / ".local/state/factory"
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        marker = f"{os.getpid()} {os.ttyname(sys.stdin.fileno())}".encode()
+        fd = os.open(directory / "pending", os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        stream.truncate(0)
-        stream.write(f"{os.getpid()} {os.ttyname(sys.stdin.fileno())}")
-        stream.flush()
-        try:
-            yield
-        finally:
-            stream.truncate(0)
+        os.ftruncate(fd, 0)
+        if os.write(fd, marker) != len(marker):
+            raise OSError("incomplete focus marker")
+    except OSError:
+        # Focus is optional. Release a failed setup without touching another prompt's lock.
+        if fd is not None:
+            with suppress(OSError):
+                os.close(fd)
+        yield
+        return
+    try:
+        yield
+    finally:
+        with suppress(OSError):
+            os.ftruncate(fd, 0)
+        with suppress(OSError):
+            os.close(fd)
 
 
 def focus():

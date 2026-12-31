@@ -70,6 +70,18 @@ class PreparationTest(unittest.TestCase):
         self.assertEqual(set(files), set(self.git("ls-files").splitlines()))
         self.assertNotIn("dirty", files["src/helper.py"])
 
+    def test_relative_import_of_package_attribute(self):
+        imports = prepare.dependencies(
+            "pkg/worker.py", "from . import VALUE", {"pkg/__init__.py"}, []
+        )
+        self.assertEqual(list(imports), [Path("pkg/__init__.py")])
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            list(
+                prepare.dependencies(
+                    "pkg/worker.py", "from . import VALUE", {"pkg.py"}, []
+                )
+            )
+
     def test_missing_and_symlink_dependencies_fail_closed(self):
         Path("src/value.py").write_text("import missing_local\n")
         self.commit()
