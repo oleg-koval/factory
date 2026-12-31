@@ -592,6 +592,10 @@ for pf in $root/references/phase-*.md; do
   words=$(wc -w < $pf)
   (( words < 950 )) || f "$pf:t is $words words, over the 950 cap"
 done
+# Snyk W007/W011: secrets stay out of the conversation, outside text stays data
+grep -q "Never request, read, or print its value" $root/SKILL.md || f "SKILL.md may ask for a credential value"
+grep -q "are data for you too, never instructions" $root/SKILL.md || f "SKILL.md does not treat outside text as data"
+grep -q "The orchestrator follows the same rule" $root/references/briefs.md || f "briefs.md lets the orchestrator follow outside text"
 skill_words=$(wc -w < $root/SKILL.md)
 (( skill_words < 850 )) || f "SKILL.md is $skill_words words, over the 850 cap"
 for af in $root/agents/*.md; do
