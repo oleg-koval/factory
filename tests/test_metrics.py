@@ -77,6 +77,29 @@ class MetricsTest(unittest.TestCase):
                 self.assertIn(f'factory_tokens{{direction="output"}} {row[2]}\n', body)
                 self.assertIn(f"factory_cost_usd {row[3] / 1e6}\n", body)
 
+    def test_unsettled_reservations(self):
+        body = metrics.snapshot(self.db)
+        self.assertIn("factory_unsettled_reserved_usd 0.0\n", body)
+        self.assertNotIn("factory_cost_usd", body)
+        self.conn.executescript("""
+        INSERT INTO provider_usage VALUES
+            ('secret-1','secret-model',250000,NULL,NULL,NULL),
+            ('secret-2','secret-model',125000,NULL,NULL,NULL),
+            ('secret-3','secret-model',500000,0,0,0),
+            ('secret-4','secret-model',750000,2,4,125000);
+        """)
+        body = metrics.snapshot(self.db)
+        self.assertIn("factory_unsettled_reserved_usd 0.375\n", body)
+        self.assertIn("factory_unsettled_requests 2\n", body)
+        self.assertIn("factory_cost_usd 0.125\n", body)
+        self.assertNotIn("secret", body)
+        with self.conn:
+            self.conn.execute("UPDATE provider_usage SET cost_microusd=62500 WHERE cost_microusd IS NULL")
+        body = metrics.snapshot(self.db)
+        self.assertIn("factory_unsettled_reserved_usd 0.0\n", body)
+        self.assertIn("factory_unsettled_requests 0\n", body)
+        self.assertIn("factory_cost_usd 0.25\n", body)
+
     def test_scraper_only(self):
         with HTTPServer(("127.0.0.1", 0), metrics.Handler) as server:
             server.database = self.db

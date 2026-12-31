@@ -53,9 +53,12 @@ def snapshot(database):
             )
             for route in ROUTES:
                 lines.append(f'factory_routes{{{labels},route="{route}"}} {routes.get(route, 0)}')
-        pending, inputs, outputs, cost = db.execute("""SELECT count(*)-count(cost_microusd),sum(input_tokens),
-            sum(output_tokens),sum(cost_microusd) FROM provider_usage""").fetchone()
+        pending, inputs, outputs, cost, reserved = db.execute("""SELECT count(*)-count(cost_microusd),sum(input_tokens),
+            sum(output_tokens),sum(cost_microusd),
+            coalesce(sum(CASE WHEN cost_microusd IS NULL THEN reserved_microusd END),0)
+            FROM provider_usage""").fetchone()
         lines.append(f"factory_unsettled_requests {pending}")
+        lines.append(f"factory_unsettled_reserved_usd {reserved / 1e6}")
         if cost is not None:
             lines.extend(
                 [
