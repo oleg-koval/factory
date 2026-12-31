@@ -211,6 +211,17 @@ class ImplementationTest(unittest.TestCase):
         self.assertIn("APPROVE DRAFT", self.confirm.call_args.args[0])
         self.assertFalse(self.out.exists())
 
+    def test_deadline_before_or_during_draft_approval(self):
+        for checks in ([TimeoutError], [1, TimeoutError]):
+            self.verify.side_effect = [(42, 2, None), (43, 2, "    return 1")]
+            self.ask.side_effect = [self.good, self.yes]
+            self.confirm.reset_mock()
+            self.confirm.side_effect = ["RUN", "APPROVE DRAFT"]
+            with patch.object(run.owner, "budget", side_effect=checks), self.assertRaises(TimeoutError):
+                run.implement(self.path, self.task)
+            self.assertEqual(self.confirm.call_count, len(checks))
+            self.assertFalse(self.out.exists())
+
     def test_changed_base_invalidates_draft_before_or_after_confirmation(self):
         for revisions in (["a", "b"], ["a", "a", "b"]):
             self.base.side_effect = [rev * 40 for rev in revisions]

@@ -351,6 +351,7 @@ def implement(path, task, progress=None):
     if approved:
         if sandbox.current_base(spec, before) != base:
             raise ValueError("base changed before approval")
+        owner.budget(1, deadline)
         # Keep control characters and directional overrides out of the terminal.
         print("".join(c if c.isprintable() or c == "\n" else ascii(c)[1:-1] for c in patch))
         print("Current base:", base, "Patch SHA-256:", hashlib.sha256(patch.encode()).hexdigest())
