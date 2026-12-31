@@ -351,13 +351,13 @@ def implement(path, task, progress=None):
     if approved:
         if sandbox.current_base(spec, before) != base:
             raise ValueError("base changed before approval")
-        owner.budget(1, deadline)
         # Keep control characters and directional overrides out of the terminal.
         print("".join(c if c.isprintable() or c == "\n" else ascii(c)[1:-1] for c in patch))
         print("Current base:", base, "Patch SHA-256:", hashlib.sha256(patch.encode()).hexdigest())
         print(*history, *checks, sep="\n", flush=True)
         # Relay v2 allows one confirming event. Keep this second prompt local.
         with owner.pending_terminal():
+            owner.budget(1, deadline)
             if input("Type APPROVE DRAFT to save privately on this Mac only: ") != "APPROVE DRAFT":
                 raise DraftDeclined
         if sandbox.current_base(spec, before) != base:

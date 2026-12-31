@@ -212,14 +212,26 @@ class ImplementationTest(unittest.TestCase):
         self.assertFalse(self.out.exists())
 
     def test_deadline_before_or_during_draft_approval(self):
-        for checks in ([TimeoutError], [1, TimeoutError]):
+        for slow_display in (True, False):
             self.verify.side_effect = [(42, 2, None), (43, 2, "    return 1")]
             self.ask.side_effect = [self.good, self.yes]
             self.confirm.reset_mock()
-            self.confirm.side_effect = ["RUN", "APPROVE DRAFT"]
-            with patch.object(run.owner, "budget", side_effect=checks), self.assertRaises(TimeoutError):
-                run.implement(self.path, self.task)
-            self.assertEqual(self.confirm.call_count, len(checks))
+            with patch.object(run.time, "monotonic", return_value=0) as clock:
+                def display(*args, **kwargs):
+                    if kwargs.get("flush") and "Opus verdict: approve." in args:
+                        clock.return_value = 1441
+
+                def confirm(prompt):
+                    if "APPROVE DRAFT" in prompt:
+                        clock.return_value = 1441
+                        return "APPROVE DRAFT"
+                    return "RUN"
+
+                self.display.side_effect = display if slow_display else None
+                self.confirm.side_effect = confirm
+                with self.assertRaises(TimeoutError):
+                    run.implement(self.path, self.task)
+            self.assertEqual(self.confirm.call_count, 1 if slow_display else 2)
             self.assertFalse(self.out.exists())
 
     def test_changed_base_invalidates_draft_before_or_after_confirmation(self):
