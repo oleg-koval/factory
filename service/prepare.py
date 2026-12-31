@@ -13,6 +13,35 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sandbox
 
 
+class TrackedPaths:
+    """Check only the import candidates at this commit, including cached misses."""
+
+    def __init__(self, commit):
+        self.commit = commit
+        self.cache = {}
+
+    def __contains__(self, path):
+        if path not in self.cache:
+            entry = subprocess.check_output(
+                [
+                    "git",
+                    "--literal-pathspecs",
+                    "ls-tree",
+                    "-z",
+                    self.commit,
+                    "--",
+                    path,
+                ],
+                timeout=15,
+            )
+            if entry and not entry.startswith(
+                (b"100644 blob ", b"100755 blob ", b"040000 tree ")
+            ):
+                raise ValueError("expected regular tracked module")
+            self.cache[path] = entry.startswith((b"100644 blob ", b"100755 blob "))
+        return self.cache[path]
+
+
 def dependencies(path, source, tracked, roots):
     """Resolve ordinary imports against committed modules without importing them."""
     parent = Path(path).parent
@@ -45,21 +74,25 @@ def dependencies(path, source, tracked, roots):
         names = [name.name for name in node.names]
         modules = names if direct else [node.module or ""]
         for module in modules:
-            if not level and module.split(".")[0] in sys.stdlib_module_names:
-                continue
+            top = module.split(".", 1)[0]
+            standard = not level and top in sys.stdlib_module_names
             found = False
             for base in bases:
                 match = resolve(base, module)
                 if match is not None:
                     found = True
                     yield match
+                elif standard and top != module:
+                    shadow = resolve(base, top)
+                    if shadow is not None:
+                        yield shadow
                 if not direct:
                     for name in names:
                         child = resolve(base, ".".join(filter(None, (module, name))))
                         if child is not None:
                             found = True
                             yield child
-            if not found:
+            if not found and not standard:
                 raise ValueError(
                     f"unresolved local import in {path} line {node.lineno}"
                 )
@@ -68,13 +101,7 @@ def dependencies(path, source, tracked, roots):
 def prepare(args):
     spec = json.loads(sandbox.snapshot(args))
     commit = spec["commit"]
-    tracked = set(
-        subprocess.check_output(
-            ["git", "ls-tree", "-r", "--name-only", "-z", commit], timeout=15
-        )
-        .decode(errors="surrogateescape")
-        .split("\0")
-    )
+    tracked = TrackedPaths(commit)
     files = spec["files"]
     # Test suites sometimes add a source directory to sys.path. Only consider
     # directories already identified by the operator. Never evaluate path code.

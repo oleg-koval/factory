@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import stat
 import subprocess
 import sys
@@ -40,6 +41,21 @@ def manifest(revision):
     return {"revision": revision, "files": files}
 
 
+def worker_check():
+    # Inspect before hashing, without importing anything from the worker installation.
+    check = """
+import stat, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+for path in [root, *(root / name for name in sys.argv[2:])]:
+    info = path.lstat()
+    kind = stat.S_ISDIR if path == root else stat.S_ISREG
+    if info.st_uid or info.st_mode & 0o022 or not kind(info.st_mode):
+        sys.exit("untrusted worker installation")
+"""
+    return shlex.join(["python3", "-IB", "-c", check, str(ROOT), *MODULES])
+
+
 def preflight():
     # The operator installs this manifest from trusted Git blobs, never from a task.
     path = INSTALL / "release.json"
@@ -55,7 +71,7 @@ def preflight():
     hashes = {name: hashlib.sha256((INSTALL / name).read_bytes()).hexdigest() for name in MODULES}
     if release["files"] != hashes:
         raise ValueError("Mac modules differ from release")
-    command = f"{owner.V2_CHECK} && cd {ROOT} && sha256sum " + " ".join(MODULES)
+    command = f"{owner.V2_CHECK} && {worker_check()} && cd {ROOT} && sha256sum " + " ".join(MODULES)
     actual = subprocess.check_output(
         ["tailscale", "ssh", "fleet@fleet-i5", command], stdin=subprocess.DEVNULL, timeout=20
     )

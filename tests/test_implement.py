@@ -1,6 +1,9 @@
 import hashlib
 import io
 import json
+import os
+import runpy
+import shlex
 import sys
 import tempfile
 import unittest
@@ -102,6 +105,7 @@ class ImplementationTest(unittest.TestCase):
         relay.assert_not_called()
         remote.return_value = current
         self.assertEqual(run.main(args), 0)
+        self.assertIn(f"&& {run.worker_check()} && cd ", remote.call_args.args[0][-1])
         self.assertEqual(relay.call_args.kwargs, {"v2": True, "profile": self.path.stem})
         install("b" * 40)
         self.assertEqual(run.main(["--preflight"]), 0)
@@ -111,6 +115,50 @@ class ImplementationTest(unittest.TestCase):
         self.assertEqual(run.main(args), 1)
         self.assertEqual(self.out.read_bytes(), b"existing private patch")
         relay.assert_called_once()
+
+    def test_remote_install_must_be_root_owned_and_immutable_to_worker(self):
+        for name in run.MODULES:
+            (self.home / name).write_bytes(name.encode())
+        original = Path.lstat
+        uid = {}
+
+        def ownership(path):
+            fields = list(original(path))
+            fields[4] = uid.get(path, 0)
+            return os.stat_result(fields)
+
+        with patch.object(run, "ROOT", self.home), patch.object(Path, "lstat", ownership):
+            argv = shlex.split(run.worker_check())
+            self.assertEqual(argv[:3], ["python3", "-IB", "-c"])
+            self.assertEqual(argv[4:], [str(self.home), *run.MODULES])
+            check = self.home / "check.py"
+            check.write_text(argv[3])
+
+            def verify():
+                with patch.object(sys, "argv", ["-c", *argv[4:]]):
+                    runpy.run_path(str(check))
+
+            verify()
+            for item in [self.home, *(self.home / name for name in run.MODULES)]:
+                uid[item] = 1000
+                with self.assertRaises(SystemExit):
+                    verify()
+                uid.clear()
+                mode = item.stat().st_mode
+                for bit in (0o020, 0o002):
+                    item.chmod(mode | bit)
+                    with self.assertRaises(SystemExit):
+                        verify()
+                item.chmod(mode)
+            module = self.home / run.MODULES[0]
+            module.unlink()
+            module.symlink_to(self.home / run.MODULES[1])
+            with self.assertRaises(SystemExit):
+                verify()
+            module.unlink()
+            module.mkdir()
+            with self.assertRaises(SystemExit):
+                verify()
 
     def test_scoped_consent(self):
         for changed in (

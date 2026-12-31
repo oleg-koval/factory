@@ -70,6 +70,26 @@ class PreparationTest(unittest.TestCase):
         self.assertEqual(set(files), set(self.git("ls-files").splitlines()))
         self.assertNotIn("dirty", files["src/helper.py"])
 
+    def test_searches_local_modules_before_stdlib_fallback(self):
+        Path("src/json.py").write_text("VALUE = 1\n")
+        Path("src/value.py").write_text("import json, sys\n")
+        self.commit()
+        self.assertIn("src/json.py", json.loads(self.snapshot().read_bytes())["files"])
+
+    def test_only_queries_and_caches_candidate_paths(self):
+        Path("case.py").write_text("import helper, value\n")
+        self.commit()
+        with patch("subprocess.check_output", wraps=subprocess.check_output) as git:
+            self.snapshot()
+        lookups = [
+            call.args[0] for call in git.call_args_list if "ls-tree" in call.args[0]
+        ]
+        self.assertTrue(lookups)
+        for cmd in lookups:
+            self.assertNotIn("-r", cmd)
+            self.assertEqual(cmd[-2], "--")
+        self.assertEqual(sum(cmd[-1] == "src/helper/__init__.py" for cmd in lookups), 1)
+
     def test_relative_import_of_package_attribute(self):
         imports = prepare.dependencies(
             "pkg/worker.py", "from . import VALUE", {"pkg/__init__.py"}, []
