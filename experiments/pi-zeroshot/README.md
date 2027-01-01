@@ -21,6 +21,51 @@ The five cases come from three commits. They cover a truncated acceptance
 matrix, unverifiable required workflows, in-place checkout selection, a closed
 PR handoff, and overnight leaf accounting. GitHub observations are mocked.
 
+## Export five scenarios for Zeroshot bench
+
+Use [Roman's experimental bench CLI](https://github.com/RmMsr/zeroshot/blob/1d8039c32b96219b4767ea3f48fc0bd19c9df3c0/docs/guides/benchmarking.md)
+for this section. From the root of a full Factory clone, export one v1 scenario per
+probe. These commands do not call a model. The shell refuses to overwrite an existing
+scenario. Use a fresh clone if a name is taken.
+
+```sh
+(
+  set -eC
+  mkdir -p .zeroshot/benchmarks
+  for probe in matrix workflow checkout handoff budget; do
+    data=$(python3.12 -IB experiments/pi-zeroshot/bench.py "$probe")
+    printf '%s\n' "$data" > ".zeroshot/benchmarks/factory-$probe.json"
+  done
+  zeroshot bench list
+)
+```
+
+Check that all five `factory-` names are valid. Each task starts at the parent
+of its fix. Workflow, checkout and handoff share one parent but have distinct
+inputs and target files. The exporter omits the fix hash, patch and commit message.
+The budget prompt also withholds the exact wording. That probe tests an exact
+documentation contract and can reject a correct paraphrase. Score it separately.
+
+For a measured run, select a profile without delivery and disable Active Memory.
+Only after approving the model cost, run e.g. `zeroshot bench run factory-matrix`.
+Keep the checkout containing the trusted probes separate from the measured
+workspace. These full-repository results are a different experiment from the
+single-file timings below.
+
+To grade a saved result offline, apply its `result.patch` to a disposable checkout
+at the scenario's `startCommit`. From the trusted Factory root, pass the matching
+probe and the path to the patched checkout. Run this only inside an isolated
+environment without credentials or network access. The probe executes candidate
+Python. Python's `-I` option alone provides no sandbox.
+
+```sh
+python3.12 -IB experiments/pi-zeroshot/bench.py matrix --grade /path/to/checkout
+```
+
+Exit zero and `null` mean the focused probe passed. Review the full diff and
+run the repository suite separately. The probe checks only the designated file
+against trusted helper modules and does not attest to unrelated changes.
+
 ## Run locally
 
 Tested with Zeroshot 19.0.0 and Pi 1.12.0 on macOS. Put both on PATH.

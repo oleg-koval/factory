@@ -1,5 +1,7 @@
 # Pi milestone experiment
 
+For incremental upstream changes, use [factory-upstream](../../skills/factory-upstream/SKILL.md).
+
 Can a Pi worker, a fresh Pi reviewer and a Python test gate complete a
 Factory milestone without repeating successful work after a failure?
 

@@ -63,6 +63,44 @@ expose private drafts, type `RUN` or `APPROVE DRAFT`, or publish work.
 Use the [attended Console flow](SANDBOX.md#prepare-and-approve-a-profile) for
 owner-reviewed private patches.
 
+## Read queue status from Zeroshot with Pi
+
+The [single-worker runtime](examples/zeroshot-pi-status.json) selects only
+`factory_health` and `factory_get` from Factory. Use the read-only server
+entry above with `FACTORY_TASKS` empty. The tool selection limits MCP access.
+Pi may still have shell and file access, so use a trusted environment.
+
+Zeroshot 19.1.0 reads Pi's native `~/.pi/agent/mcp.json` or
+`$PI_CODING_AGENT_DIR/mcp.json` for explicit tool selection. A shared
+`~/.config/mcp/mcp.json` entry visible through an adapter alone is insufficient.
+Use Pi 1.10 or later with built-in MCP enabled in a separate trusted profile.
+Keep the server name out of project overrides. For a separately authorized
+live run, replace `MODEL_ID` in a private copy with a model listed under
+`openai` by `pi --list-models`.
+
+Check the example from the Factory root with Zeroshot 19.1.0 and `jq`.
+This validates the plan without launching Pi, contacting Factory or testing
+logins. The second check rejects an empty tool list.
+
+```sh
+(
+  set -eu
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  printf '%s\n' '{"task":"Report Factory queue health using factory_health only."}' > "$tmp/input.json"
+  validate() {
+    zeroshot run --template single-worker --title factory-health \
+      --workspace --cwd "$tmp" --input "$tmp/input.json" \
+      --runtime-config "$1" --validate-only
+  }
+  plan="$PWD/service/examples/zeroshot-pi-status.json"
+  validate "$plan"
+  jq '.nodes.worker.mcp["factory-jobs"] = []' "$plan" > "$tmp/invalid.json"
+  if validate "$tmp/invalid.json" 2>"$tmp/error"; then exit 1; fi
+  grep -F '/nodes/worker' "$tmp/error"
+)
+```
+
 ## Install the skills
 
 From the repository root, `skills add ./skills --list` lists both queue skills.
