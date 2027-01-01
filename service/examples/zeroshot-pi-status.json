@@ -1,0 +1,13 @@
+{
+  "harness": "pi",
+  "provider": "openai",
+  "activeMemory": { "repository": false, "graph": false },
+  "globalAgents": { "postmortem": { "enabled": false } },
+  "nodes": {
+    "worker": {
+      "kind": "agent",
+      "model": "MODEL_ID",
+      "mcp": { "factory-jobs": ["factory_health", "factory_get"] }
+    }
+  }
+}
