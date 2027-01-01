@@ -89,6 +89,11 @@ one regression. Exit 2 means inconclusive, including build errors, missing
 dependencies or incomplete evidence. Record patch application errors as
 inconclusive too. The focused result cannot establish full repository quality.
 
+The grader assumes cooperative candidates. Candidate code runs in the test
+process and can forge test output. Require independent patch review before
+counting any pass. Mark results invalid if the candidate interferes with
+tests, manipulates stdout directly or terminates the process.
+
 ## Compare
 
 On macOS, the pinned parent passed 0/7 tests (regression) and the reference

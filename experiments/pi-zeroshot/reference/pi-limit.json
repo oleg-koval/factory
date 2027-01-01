@@ -2,6 +2,6 @@
   "schema": "zeroshot.benchmark-scenario/v1",
   "startCommit": "d98847b0c92f89222fad3d6e5aac58931e0eb545",
   "input": {
-    "task": "When Pi stops at its output limit, never accept a partial reply or ask for JSON correction. Allow at most one continuation in the same session within the shared retry budget. Preserve usage and report exhaustion. Make the production change only in zeroshot/src/harnesses/adapters/core/pi/transcript.rs. Only that file is scored. You may add offline tests, which are unscored."
+    "task": "When Pi reports a length stop, discard partial and earlier answers without requesting JSON correction. A later complete answer supersedes that stop. Continue at most once in the same session, only when replay is safe and the shared retry budget permits it. Preserve token usage and honor cancellation before retrying. Include the literal substring \"output token limit\" in diagnostics and retain the existing \"continuing once\" and \"retry attempts exhausted\" messages. Make the production change only in zeroshot/src/harnesses/adapters/core/pi/transcript.rs. Only that file is scored. You may add offline tests, which are unscored."
   }
 }

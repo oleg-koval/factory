@@ -34,6 +34,7 @@ class ReferenceTests(unittest.TestCase):
         scenario = json.loads(Path(grade.__file__).with_name("pi-limit.json").read_text())
         self.assertEqual(scenario["startCommit"], grade.PARENT)
         self.assertIn(str(grade.SOURCE), scenario["input"]["task"])
+        self.assertIn('"output token limit"', scenario["input"]["task"])
         self.assertNotIn(grade.FIX, json.dumps(scenario))
         self.assertNotIn("referenceCommit", json.dumps(scenario))
 
