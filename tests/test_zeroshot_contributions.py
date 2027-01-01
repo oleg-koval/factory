@@ -65,15 +65,33 @@ class ContributionTests(unittest.TestCase):
 
 
 class DiagnosticTests(unittest.TestCase):
+    def test_relative_path_survives_temporary_workspace(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        cli = root / "bin" / "zeroshot"
+        cli.parent.mkdir()
+        cli.write_text(
+            "#!/bin/sh\n"
+            'case "$1" in\n'
+            "template) echo '{}' ;;\n"
+            "run) echo '{\"valid\":true}' ;;\n"
+            "*) exit 1 ;;\nesac\n"
+        )
+        cli.chmod(0o700)
+        result = subprocess.run(
+            [sys.executable, "-IB", diagnose.__file__, "openai"], cwd=root,
+            env={"PATH": "bin"}, capture_output=True, timeout=10, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_isolated_uniform_lane_and_live_verdict(self):
         def run(cmd, **kwargs):
             work = kwargs["cwd"]
             self.assertEqual(set(kwargs["env"]), {"HOME", "PATH"})
             self.assertEqual(work.parent, Path(kwargs["env"]["HOME"]))
             if cmd[1] == "template":
-                self.assertEqual(cmd, ["zeroshot", "template", "show", "single-worker", "--json"])
+                self.assertEqual(cmd, ["/bin/zeroshot", "template", "show", "single-worker", "--json"])
                 return subprocess.CompletedProcess(cmd, 0, b"{}")
-            self.assertEqual(cmd[:2], ["zeroshot", "run"])
+            self.assertEqual(cmd[:2], ["/bin/zeroshot", "run"])
             self.assertIn("--validate-only", cmd)
             self.assertIn("--uniform-runtime-config", cmd)
             self.assertNotIn("--runtime-config", cmd)
@@ -82,7 +100,11 @@ class DiagnosticTests(unittest.TestCase):
             return subprocess.CompletedProcess(cmd, 0, b'{"valid":true}')
 
         # A future CLI may accept the pair that 19.1.0 rejects.
-        with patch.object(subprocess, "run", side_effect=run), patch("sys.stdout", new_callable=io.StringIO) as out:
+        with (
+            patch.object(diagnose.shutil, "which", return_value="/bin/zeroshot"),
+            patch.object(subprocess, "run", side_effect=run),
+            patch("sys.stdout", new_callable=io.StringIO) as out,
+        ):
             self.assertEqual(diagnose.main(["openai-codex"]), 0)
             self.assertIn("unverified", out.getvalue())
 

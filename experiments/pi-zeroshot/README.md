@@ -24,19 +24,27 @@ PR handoff, and overnight leaf accounting. GitHub observations are mocked.
 ## Export five scenarios for Zeroshot bench
 
 Use [Roman's experimental bench CLI](https://github.com/RmMsr/zeroshot/blob/1d8039c32b96219b4767ea3f48fc0bd19c9df3c0/docs/guides/benchmarking.md)
-for this section. From the root of a full Factory clone, export one v1 scenario per
-probe. These commands do not call a model. The shell refuses to overwrite an existing
-scenario. Use a fresh clone if a name is taken.
+and `jq`. From the root of a full Factory clone, prepare a separate repository
+for each probe. Fetching only the parent and its ancestors leaves the fix out
+of each object database. A linked worktree would share the answers. These
+commands run offline without calling a model.
 
 ```sh
 (
   set -eC
-  mkdir -p .zeroshot/benchmarks
+  out=$(mktemp -d)
+  echo "$out"
   for probe in matrix workflow checkout handoff budget; do
+    repo="$out/$probe"
     data=$(python3.12 -IB experiments/pi-zeroshot/bench.py "$probe")
-    printf '%s\n' "$data" > ".zeroshot/benchmarks/factory-$probe.json"
+    start=$(printf '%s\n' "$data" | jq -er .startCommit)
+    git init -q "$repo"
+    git -C "$repo" fetch -q --no-tags --no-write-fetch-head "$PWD" "$start"
+    git -C "$repo" checkout -q --detach "$start"
+    mkdir -p "$repo/.zeroshot/benchmarks"
+    printf '%s\n' "$data" > "$repo/.zeroshot/benchmarks/factory-$probe.json"
+    (cd "$repo" && zeroshot bench list)
   done
-  zeroshot bench list
 )
 ```
 
@@ -46,11 +54,12 @@ inputs and target files. The exporter omits the fix hash, patch and commit messa
 The budget prompt also withholds the exact wording. That probe tests an exact
 documentation contract and can reject a correct paraphrase. Score it separately.
 
-For a measured run, select a profile without delivery and disable Active Memory.
-Only after approving the model cost, run e.g. `zeroshot bench run factory-matrix`.
-Keep the checkout containing the trusted probes separate from the measured
-workspace. These full-repository results are a different experiment from the
-single-file timings below.
+Expose only the chosen repository to the measured worker. Deny access to the
+trusted clone, sibling probes, reference fixes and repository network services.
+Use a fresh state directory, disable Active Memory and select a profile without
+delivery. Only after approving model cost, run e.g. `zeroshot bench run factory-matrix`
+from the printed directory's `matrix` subdirectory. Full-repository results are
+a different experiment from the single-file timings below.
 
 To grade a saved result offline, apply its `result.patch` to a disposable checkout
 at the scenario's `startCommit`. From the trusted Factory root, pass the matching

@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -9,6 +10,11 @@ from pathlib import Path
 
 
 def validate(provider):
+    # Resolve relative PATH entries from the caller before switching workspaces.
+    executable = shutil.which("zeroshot")
+    if executable is None:
+        raise FileNotFoundError("zeroshot")
+    executable = os.path.abspath(executable)
     with tempfile.TemporaryDirectory() as home:
         work = Path(home) / "work"
         work.mkdir()
@@ -17,7 +23,7 @@ def validate(provider):
             "cwd": work, "env": {"HOME": home, "PATH": os.environ.get("PATH", os.defpath)},
             "stdin": subprocess.DEVNULL, "capture_output": True, "timeout": 15,
         }
-        template = subprocess.run(["zeroshot", "template", "show", "single-worker", "--json"],
+        template = subprocess.run([executable, "template", "show", "single-worker", "--json"],
                                   check=True, **options)
         (work / "graph.json").write_bytes(template.stdout)
         (work / "input.json").write_text('{"task":"validation only"}')
@@ -25,7 +31,7 @@ def validate(provider):
             {"harness": "pi", "provider": provider, "model": "MODEL_ID"}
         ))
         return subprocess.run(
-            ["zeroshot", "run", "--workspace", "--cwd", str(work), "--title", "check",
+            [executable, "run", "--workspace", "--cwd", str(work), "--title", "check",
              "--graph", "graph.json", "--input", "input.json",
              "--uniform-runtime-config", "lane.json", "--validate-only"],
             check=False, **options,
