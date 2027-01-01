@@ -1,13 +1,101 @@
-# Submit from AgentOS
+# Use the private Factory queue from an agent
+
+## Connect over MCP
+
+Run the stdio server on a trusted machine with `uv`, Tailscale SSH and an
+operator-approved route to the worker. It opens no listening port. The client
+launching the server needs `tailscale` on its PATH. Keep destinations and
+permissions in operator-controlled configuration, outside the target checkout.
+
+From a trusted Factory release, install the two client files together in a fresh
+directory and create an isolated Python environment.
+
+```sh
+umask 077
+app="$HOME/.local/share/factory-jobs-mcp"
+mkdir -p "$HOME/.local/share"
+mkdir "$app" &&
+  cp service/agent.py service/factory_mcp.py "$app/" &&
+  uv venv --python 3.12 "$app/.venv" &&
+  uv pip install --python "$app/.venv/bin/python" 'mcp==1.28.1'
+```
+
+For clients using `mcpServers`, merge this entry into their configuration.
+Replace both absolute paths and `operator@worker` with the actual installation
+and authorized Tailscale SSH destination. Other clients can use the same
+command, argument list and environment with their stdio settings.
+
+```json
+{
+  "mcpServers": {
+    "factory-jobs": {
+      "command": "/home/operator/.local/share/factory-jobs-mcp/.venv/bin/python",
+      "args": ["-IB", "/home/operator/.local/share/factory-jobs-mcp/factory_mcp.py"],
+      "env": {"FACTORY_HOST": "operator@worker", "FACTORY_TASKS": ""}
+    }
+  }
+}
+```
+
+Restart the client and ask it to call `factory_health()`. Expect a concurrency
+limit, model configuration flag and counts by job state. Use
+`factory_get(job_id="check-1")` with a known job ID. Both MCP and CLI lookups
+support only `proof`, `preflight`, `inspect` and `implement` jobs. Use Factory
+Console for `pilot` and `assistant` jobs.
+
+Empty or unset
+`FACTORY_TASKS` exposes only these read tools. For an agent explicitly
+authorized to run checks, the operator can set `FACTORY_TASKS` to
+`proof,preflight`. Then `factory_submit(job_id="runtime-42", task="preflight")`
+queues one check, assuming a fresh ID. Neither check calls a model.
+
+The optional `inspect` and `implement` tasks also require a matching
+[registered approval digest](README.md#register-one-approved-milestone).
+Implementation can consume model budget. Grant only the tasks approved for
+that agent. MCP restrictions apply to these tools only. An agent with independent
+shell access to the SSH account retains that account's permissions.
+
+Record the ID before submission. A repeated ID with the same task returns the
+original job. After a disconnect, look it up before considering any retry.
+A queued response confirms acceptance only. A successful job confirms its
+worker step only. These tools do not register issues, accept free-form briefs,
+expose private drafts, type `RUN` or `APPROVE DRAFT`, or publish work.
+Use the [attended Console flow](SANDBOX.md#prepare-and-approve-a-profile) for
+owner-reviewed private patches.
+
+## Install the skills
+
+From the repository root, `skills add ./skills --list` lists both queue skills.
+The root `SKILL.md` provides the separate Factory workflow.
+
+Copy [factory-status](../skills/factory-status/SKILL.md) into your client's
+skill directory. Include [factory-submit](../skills/factory-submit/SKILL.md)
+only for an authorized submitter. For example, from a reviewed checkout on a
+host that discovers `~/.agents/skills`, install a fresh copy of the status skill.
+
+```sh
+dest="$HOME/.agents/skills"
+mkdir -p "$dest"
+mkdir "$dest/factory-status" &&
+  cp skills/factory-status/SKILL.md "$dest/factory-status/"
+```
+
+For the submission skill, replace the skill name in the
+paths with `factory-submit`. Reload skills, then ask “Use factory-status to
+report queue health.” Installing instructions alone grants no permissions.
+
+## CLI-only agents
 
 For a trusted operator on an authenticated tailnet machine with Python 3 and
 Tailscale SSH, install this single client from a reviewed Factory checkout.
 Set the destination in the agent's trusted environment. Do not let a prompt or
 tool argument change it. SSH access still grants the underlying account's
 permissions. Give this client only to agents already trusted with that account.
+The CLI does not enforce the MCP task list. Never use it to bypass tool restrictions.
 
 ```sh
-install -Dm755 service/agent.py "$HOME/.local/bin/factory-job"
+mkdir -p "$HOME/.local/bin"
+install -m755 service/agent.py "$HOME/.local/bin/factory-job"
 export FACTORY_HOST=operator@worker
 factory-job health
 factory-job submit check-1 proof
