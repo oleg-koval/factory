@@ -56,7 +56,7 @@ user acceptance of an open PR.
 The canonical public source is [`oleg-koval/factory`](https://github.com/oleg-koval/factory):
 
 ```bash
-# Install both skills into the current repository (verified path)
+# Install the Factory workflow in the current repository for both agents
 npx --yes skills add oleg-koval/factory -a claude-code -a codex -y
 ```
 
@@ -72,6 +72,13 @@ Once installed:
 Claude Code: /factory consult <request>
 Codex:       Use .agents/skills/factory/SKILL.md specifically, then consult <request>.
 ```
+
+### Connect to a private Factory worker
+
+Use [factory-status](skills/factory-status/SKILL.md) to check health or look up a job.
+Use [factory-submit](skills/factory-submit/SKILL.md) to queue authorized checks and
+registered work. The [MCP setup guide](service/agents.md#connect-over-mcp) covers
+both skills and the read-only default. Installing skills alone grants no worker access.
 
 ## Install telemetry
 
