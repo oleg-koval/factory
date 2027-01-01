@@ -39,7 +39,11 @@ command, argument list and environment with their stdio settings.
 
 Restart the client and ask it to call `factory_health()`. Expect a concurrency
 limit, model configuration flag and counts by job state. Use
-`factory_get(job_id="check-1")` for a known queue ID. Empty or unset
+`factory_get(job_id="check-1")` with a known job ID. Both MCP and CLI lookups
+support only `proof`, `preflight`, `inspect` and `implement` jobs. Use Factory
+Console for `pilot` and `assistant` jobs.
+
+Empty or unset
 `FACTORY_TASKS` exposes only these read tools. For an agent explicitly
 authorized to run checks, the operator can set `FACTORY_TASKS` to
 `proof,preflight`. Then `factory_submit(job_id="runtime-42", task="preflight")`
