@@ -91,9 +91,15 @@ inconclusive too. The focused result cannot establish full repository quality.
 
 ## Compare
 
+On macOS, the pinned parent passed 0/7 tests (regression) and the reference
+fix passed 7/7 (pass). These controls calibrate the grader. Exclude both
+from model scores.
+
 Hold the parent, scenario, grader and machine fixed. Change one variable at
 a time and repeat each configuration equally. Record the fork revision,
 harness and version, model, effort, workflow, sample ID, run outcome, grader
-status, passed count, elapsed time, token usage and cost with currency.
+status, passed count, run time, token usage and cost with currency.
+Stop the run timer when the worker finishes. Report grading overhead
+(patch application, build and tests) separately from run time and cost.
 Keep unavailable metrics unknown. Report passes, regressions and inconclusives
-separately alongside median time, tokens and cost for comparable samples.
+separately alongside median run time, tokens and cost for comparable samples.
