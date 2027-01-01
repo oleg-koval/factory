@@ -1,0 +1,122 @@
+"""Offline grader contract checks without a Rust toolchain or an oracle clone."""
+
+import io
+import json
+import os
+import signal
+import subprocess
+import sys
+import tarfile
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments/pi-zeroshot/reference"))
+import grade
+
+
+def result(code=0, failed=0):
+    rows = [f"test {name} ... {'FAILED' if index < failed else 'ok'}\n"
+            for index, name in enumerate(sorted(grade.EXPECTED))]
+    return subprocess.CompletedProcess([], code, "".join(rows).encode())
+
+
+class ReferenceTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.candidate = self.root / "candidate"
+        self.source = self.candidate / grade.SOURCE
+        self.source.parent.mkdir(parents=True)
+        self.source.write_bytes(b"candidate")
+
+    def test_scenario_reveals_only_the_starting_point(self):
+        scenario = json.loads(Path(grade.__file__).with_name("pi-limit.json").read_text())
+        self.assertEqual(scenario["startCommit"], grade.PARENT)
+        self.assertIn(str(grade.SOURCE), scenario["input"]["task"])
+        self.assertNotIn(grade.FIX, json.dumps(scenario))
+        self.assertNotIn("referenceCommit", json.dumps(scenario))
+
+    def test_only_transcript_comes_from_candidate(self):
+        (self.candidate / "Cargo.toml").write_bytes(b"wrong")
+        (self.source.parent / "tests.rs").write_bytes(b"wrong")
+        parent = self.root / "parent"
+        for path in (*grade.TESTS, "transcript.rs"):
+            target = parent / grade.PI / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(b"original")
+        (parent / "Cargo.toml").write_bytes(b"trusted")
+
+        def git(cmd, **kwargs):
+            self.assertEqual(kwargs["cwd"], self.root)
+            self.assertEqual(kwargs["env"]["GIT_NO_REPLACE_OBJECTS"], "1")
+            if cmd[1] == "rev-parse":
+                self.assertEqual(cmd[-1], grade.FIX + "^")
+                return grade.PARENT.encode()
+            if cmd[1] == "archive":
+                self.assertEqual(cmd[-1], grade.PARENT)
+                with tarfile.open(cmd[-2], "w") as archive:
+                    archive.add(parent, arcname=".")
+                return b""
+            self.assertEqual(cmd[1], "show")
+            self.assertIn(cmd[2], [f"{grade.FIX}:{grade.PI / path}" for path in grade.TESTS])
+            return b"oracle"
+
+        def cargo(cmd, **kwargs):
+            work = kwargs["cwd"]
+            self.assertEqual((work / "Cargo.toml").read_bytes(), b"trusted")
+            self.assertEqual((work / grade.SOURCE).read_bytes(), b"candidate")
+            for path in grade.TESTS:
+                self.assertEqual((work / grade.PI / path).read_bytes(), b"oracle")
+            self.assertEqual(cmd, ["cargo", "test", "--locked", "--offline", "--color", "never",
+                                   "-p", "zeroshot", "--lib", "output_limit::", "--",
+                                   "--test-threads=1", "--color", "never"])
+            self.assertTrue(kwargs["start_new_session"])
+            proc = MagicMock()
+            proc.__enter__.return_value = proc
+            proc.communicate.return_value = (result().stdout, None)
+            proc.returncode = 0
+            return proc
+
+        with (patch.object(subprocess, "check_output", side_effect=git),
+              patch.object(subprocess, "Popen", side_effect=cargo),
+              patch("sys.stdout", new_callable=io.StringIO) as out):
+            self.assertEqual(grade.main([self.root, self.candidate]), 0)
+            self.assertEqual(json.loads(out.getvalue()), {"status": "pass", "passed": 7, "expected": 7})
+
+    def test_rejects_symlink_components_before_git(self):
+        with patch.object(subprocess, "check_output") as git:
+            for path in (self.source, self.source.parent, self.candidate):
+                original = path.rename(path.with_suffix(".original"))
+                path.symlink_to(original)
+                with self.assertRaises(ValueError):
+                    grade.prepare(self.root, self.candidate, self.root)
+                path.unlink()
+                original.rename(path)
+            git.assert_not_called()
+
+    def test_requires_all_seven_distinct_names_and_consistent_status(self):
+        self.assertEqual(grade.verdict(result(101, 2)), (1, 5))
+        self.assertEqual(grade.verdict(result(0, 1)), (2, 0))
+        self.assertEqual(grade.verdict(result(101)), (2, 0))
+        rows = result().stdout.splitlines(keepends=True)
+        for data in (b"", b"".join(rows[:-1]), rows[1] + b"".join(rows[1:]),
+                     result().stdout.replace(b"native_v2_pi", b"unrelated")):
+            self.assertEqual(grade.verdict(subprocess.CompletedProcess([], 0, data)), (2, 0))
+
+    @unittest.skipUnless(os.name == "posix", "requires Unix process groups")
+    def test_timeout_kills_process_group_without_leaking_logs(self):
+        with (patch.object(grade, "prepare"),
+              patch.object(subprocess, "Popen") as popen,
+              patch.object(os, "killpg") as killpg,
+              patch("sys.stdout", new_callable=io.StringIO) as out):
+            proc = popen.return_value.__enter__.return_value
+            proc.communicate.side_effect = subprocess.TimeoutExpired("private", 900)
+            self.assertEqual(grade.main([self.root, self.candidate]), 2)
+            proc.communicate.assert_called_once_with(timeout=900)
+            killpg.assert_called_once_with(proc.pid, signal.SIGKILL)
+            self.assertEqual(json.loads(out.getvalue()), {"status": "inconclusive", "passed": 0, "expected": 7})
+
+
+if __name__ == "__main__":
+    unittest.main()

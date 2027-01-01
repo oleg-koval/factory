@@ -1,0 +1,7 @@
+{
+  "schema": "zeroshot.benchmark-scenario/v1",
+  "startCommit": "d98847b0c92f89222fad3d6e5aac58931e0eb545",
+  "input": {
+    "task": "When Pi stops at its output limit, never accept a partial reply or ask for JSON correction. Allow at most one continuation in the same session within the shared retry budget. Preserve usage and report exhaustion. Make the production change only in zeroshot/src/harnesses/adapters/core/pi/transcript.rs. Only that file is scored. You may add offline tests, which are unscored."
+  }
+}
