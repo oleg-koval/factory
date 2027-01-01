@@ -34,6 +34,7 @@ commands run offline without calling a model.
   set -eC
   git_vars=$(git rev-parse --local-env-vars) || exit 1
   unset $(printf '%s\n' "$git_vars") || exit 1
+  export GIT_NO_REPLACE_OBJECTS=1
   out=$(mktemp -d)
   echo "$out"
   for probe in matrix workflow checkout handoff budget; do

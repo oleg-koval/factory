@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -111,6 +112,7 @@ class DiagnosticTests(unittest.TestCase):
 
         # A future CLI may accept the pair that 19.1.0 rejects.
         with (
+            patch.dict(os.environ, {"PATH": "/bin"}),
             patch.object(diagnose.shutil, "which", return_value="/bin/zeroshot"),
             patch.object(subprocess, "run", side_effect=run),
             patch("sys.stdout", new_callable=io.StringIO) as out,
