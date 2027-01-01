@@ -12,7 +12,7 @@ description: Prepare one upstream contribution with Factory. Use for contributor
 
 ## Pi and Zeroshot example
 
-From a trusted Factory checkout with Zeroshot on PATH, run the offline provider check.
+Run the offline provider check from a trusted Factory checkout. Use only trusted absolute directories on PATH for Zeroshot and its dependencies. The helper ignores empty and relative entries. For a trusted local install, prepend its absolute bin directory with `export PATH="/absolute/path/to/bin:$PATH"`.
 
 ```sh
 python3.12 -IB experiments/pi-zeroshot/diagnose.py openai

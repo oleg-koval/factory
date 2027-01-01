@@ -65,23 +65,33 @@ class ContributionTests(unittest.TestCase):
 
 
 class DiagnosticTests(unittest.TestCase):
-    def test_relative_path_survives_temporary_workspace(self):
+    def test_only_absolute_path_entries_reach_lookup_and_subprocess(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        cli = root / "bin" / "zeroshot"
+        (root / "bin").mkdir()
+        for directory in (root, root / "bin"):
+            trap = directory / "zeroshot"
+            trap.write_text(f'#!/bin/sh\necho invoked > "{root}/invoked"\nexit 1\n')
+            trap.chmod(0o700)
+        cli = root / "trusted" / "zeroshot"
         cli.parent.mkdir()
         cli.write_text(
             "#!/bin/sh\n"
+            f'test "$PATH" = "{cli.parent}" || exit 1\n'
             'case "$1" in\n'
             "template) echo '{}' ;;\n"
             "run) echo '{\"valid\":true}' ;;\n"
             "*) exit 1 ;;\nesac\n"
         )
         cli.chmod(0o700)
-        result = subprocess.run(
-            [sys.executable, "-IB", diagnose.__file__, "openai"], cwd=root,
-            env={"PATH": "bin"}, capture_output=True, timeout=10, check=False,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
+        for path, expected in [(None, 2), ("", 2), ("bin:", 2), (f":bin:{cli.parent}", 0)]:
+            with self.subTest(path=path):
+                result = subprocess.run(
+                    [sys.executable, "-IB", diagnose.__file__, "openai"], cwd=root,
+                    env={} if path is None else {"PATH": path}, capture_output=True, timeout=10,
+                    check=False,
+                )
+                self.assertFalse((root / "invoked").exists())
+                self.assertEqual(result.returncode, expected, result.stderr)
 
     def test_isolated_uniform_lane_and_live_verdict(self):
         def run(cmd, **kwargs):

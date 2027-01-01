@@ -10,17 +10,18 @@ from pathlib import Path
 
 
 def validate(provider):
-    # Resolve relative PATH entries from the caller before switching workspaces.
-    executable = shutil.which("zeroshot")
+    # Never search the caller's checkout or scratch directory via relative entries.
+    path = os.pathsep.join(entry for entry in os.environ.get("PATH", "").split(os.pathsep)
+                           if os.path.isabs(entry))
+    executable = shutil.which("zeroshot", path=path) if path else None
     if executable is None:
         raise FileNotFoundError("zeroshot")
-    executable = os.path.abspath(executable)
     with tempfile.TemporaryDirectory() as home:
         work = Path(home) / "work"
         work.mkdir()
         # Keep the workspace separate from Zeroshot's state and the operator's logins.
         options = {
-            "cwd": work, "env": {"HOME": home, "PATH": os.environ.get("PATH", os.defpath)},
+            "cwd": work, "env": {"HOME": home, "PATH": path},
             "stdin": subprocess.DEVNULL, "capture_output": True, "timeout": 15,
         }
         template = subprocess.run([executable, "template", "show", "single-worker", "--json"],
