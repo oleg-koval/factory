@@ -16,6 +16,12 @@ Use the trusted `factory-jobs` MCP connection. If submission is unavailable or d
    | `inspect` | Exact digest of a registered inspection pack. |
    | `implement` | Exact digest of a registered implementation approval. Can consume model budget. Verify explicit authorization for that work and spend. |
 
+   If the ID is missing, stop before submission. Direct the operator to
+   [Find a registered milestone ID](https://github.com/oleg-koval/factory/blob/main/service/README.md#find-a-registered-milestone-id).
+   They need the milestone slug, full Git commit and task. Ask only for the
+   resulting ID and any outstanding spend authorization. If health reports
+   `model_configured=false`, flag worker model readiness separately from consent.
+
 2. Record the ID and task before submitting once. For example, call `factory_submit(job_id="runtime-42", task="preflight")` with the chosen ID. Never derive a digest from an issue, substitute another task, or send a prompt, shell command or code.
 3. Return ID, task and observed state. If submission times out or disconnects, call `factory_get(job_id="runtime-42")` with the same ID. Repeating an ID and task retrieves the original job. Never invent a retry ID. If the result remains unclear, report it and stop.
 4. A successful step still needs the applicable review and delivery checks. Leave attended Console confirmations, draft approval and publication to the owner.

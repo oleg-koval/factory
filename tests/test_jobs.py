@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "service"))
+import approval_id
 import jobs
 import pack
 import scope_lock
@@ -28,6 +29,37 @@ class JobTests(unittest.TestCase):
     def close(self):
         self.q.db.close()
         self.q.lock.close()
+
+    def test_registered_milestone_lookup(self):
+        head = "a" * 40
+        bundle = self.home / "source.bundle"
+        bundle.write_bytes(b"fixture")
+        spec = {"state": {"slug": "demo"}, "head": head, "action": "implement",
+                "bundle_sha256": scope_lock.digest(bundle)}
+
+        def register(model):
+            manifest = self.home / "manifest"
+            manifest.write_text(json.dumps(spec | {"model": model}))
+            key = scope_lock.digest(manifest)
+            manifest.rename(self.home / (key + ".json"))
+            (self.home / (key + ".bundle")).write_bytes(bundle.read_bytes())
+            return key
+
+        key = register("first")
+        lookup = approval_id.lookup
+        self.assertEqual(lookup(self.home, "demo", head, "implement"), key)
+        for args in [("demo", head, "inspect"), ("other", head, "implement"), ("demo", "b"*40, "implement")]:
+            with self.assertRaisesRegex(ValueError, "no matching"):
+                lookup(self.home, *args)
+        (self.home / (key + ".bundle")).write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "bundle mismatch"):
+            lookup(self.home, "demo", head, "implement")
+        register("second")
+        with self.assertRaisesRegex(ValueError, "multiple"):
+            lookup(self.home, "demo", head, "implement")
+        (self.home / (key + ".json")).rename(self.home / ("0"*64 + ".json"))
+        with self.assertRaisesRegex(ValueError, "approval mismatch"):
+            lookup(self.home, "demo", head, "implement")
 
     def test_issue_socket_limit(self):
         from io import BytesIO
