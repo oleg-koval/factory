@@ -6,11 +6,13 @@ An existing CARGO_TARGET_DIR may be reused only between trusted fixture builds.
 import json
 import os
 import re
+import selectors
 import signal
 import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 from pathlib import Path
 
 PARENT = "d98847b0c92f89222fad3d6e5aac58931e0eb545"
@@ -71,6 +73,31 @@ def verdict(result):
     return 2, 0
 
 
+def drain(proc, timeout=900):
+    # Keep only the test rows. Continue draining even after the first failure
+    # marker so a large diagnostic cannot fill the pipe and stall the harness.
+    deadline = time.monotonic() + timeout
+    prefix = bytearray()
+    marker = b"\nfailures:"
+    limit = 64 * 1024
+    # Leave room to recognize a marker split across reads right at the limit.
+    capacity = limit + len(marker)
+    with selectors.DefaultSelector() as selector:
+        selector.register(proc.stdout, selectors.EVENT_READ)
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not selector.select(remaining):
+                raise subprocess.TimeoutExpired(proc.args, timeout)
+            chunk = os.read(proc.stdout.fileno(), 8192)
+            if not chunk:
+                break
+            if len(prefix) < capacity:
+                prefix.extend(chunk[:capacity - len(prefix)])
+    proc.wait(timeout=max(0, deadline - time.monotonic()))
+    output = bytes(prefix).partition(marker)[0]
+    return output if len(output) <= limit else b""
+
+
 def main(args):
     code, passed = 2, 0
     try:
@@ -81,11 +108,13 @@ def main(args):
             prepare(oracle, candidate, work)
             cmd = ["cargo", "test", "--locked", "--offline", "--color", "never", "-p", "zeroshot",
                    "--lib", "output_limit::", "--", "--test-threads=1", "--color", "never"]
-            with subprocess.Popen(cmd, cwd=work, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            env = os.environ.copy()
+            env.pop("RUSTUP_TOOLCHAIN", None)
+            with subprocess.Popen(cmd, cwd=work, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                   stdin=subprocess.DEVNULL, start_new_session=True) as proc:
                 try:
-                    output, _ = proc.communicate(timeout=900)
-                except subprocess.TimeoutExpired:
+                    output = drain(proc)
+                except (OSError, ValueError, subprocess.TimeoutExpired):
                     if os.name == "posix":
                         os.killpg(proc.pid, signal.SIGKILL)
                     else:

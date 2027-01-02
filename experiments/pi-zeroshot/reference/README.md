@@ -54,7 +54,9 @@ from trusted sources. Never share a writable build cache with another candidate.
 First calibrate with the two trusted controls below. Run from the Factory root
 with `ORACLE`, `parent` and `fix` set as above. The grader rebuilds the parent,
 overlays the four Pi test files from the fix and copies only the candidate’s
-scored file. It runs seven output-limit tests offline.
+scored file. It runs seven output-limit tests offline. Stop unless the parent
+fails all seven and the fix passes all seven. The Cargo child drops
+`RUSTUP_TOOLCHAIN` so the repository pin takes effect.
 
 ```sh
 set -eu
@@ -69,10 +71,20 @@ for rev in "$parent" "$fix"; do
   mkdir -p "$controls/$rev/$(dirname "$file")"
   git -C "$ORACLE" show "${rev}:$file" > "$controls/$rev/$file"
 done
-rc=0
-python3.12 -IB "$grader" "$ORACLE" "$controls/$parent" || rc=$?
-test "$rc" = 1
-python3.12 -IB "$grader" "$ORACLE" "$controls/$fix"
+python3.12 -IB - "$grader" "$ORACLE" "$controls/$parent" "$controls/$fix" <<'PY'
+import json
+import subprocess
+import sys
+
+grader, oracle, before, after = sys.argv[1:]
+for path, code, status, count in [(before, 1, "regression", 0), (after, 0, "pass", 7)]:
+    result = subprocess.run([sys.executable, "-IB", grader, oracle, path], stdout=subprocess.PIPE)
+    score = json.loads(result.stdout)
+    expected = {"status": status, "passed": count, "expected": 7}
+    if result.returncode != code or json.dumps(score, sort_keys=True) != json.dumps(expected, sort_keys=True):
+        raise SystemExit(f"Calibration failed for {path}")
+    print(json.dumps(score))
+PY
 ```
 
 For each sample, apply its `result.patch` to a clean disposable checkout

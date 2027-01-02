@@ -75,14 +75,17 @@ class ReferenceTests(unittest.TestCase):
             self.assertTrue(kwargs["start_new_session"])
             proc = MagicMock()
             proc.__enter__.return_value = proc
-            proc.communicate.return_value = (result().stdout, None)
+            self.assertNotIn("RUSTUP_TOOLCHAIN", kwargs["env"])
             proc.returncode = 0
             return proc
 
-        with (patch.object(subprocess, "check_output", side_effect=git),
+        with (patch.dict(os.environ, RUSTUP_TOOLCHAIN="wrong"),
+              patch.object(grade, "drain", return_value=result().stdout),
+              patch.object(subprocess, "check_output", side_effect=git),
               patch.object(subprocess, "Popen", side_effect=cargo),
               patch("sys.stdout", new_callable=io.StringIO) as out):
             self.assertEqual(grade.main([self.root, self.candidate]), 0)
+            self.assertEqual(os.environ["RUSTUP_TOOLCHAIN"], "wrong")
             self.assertEqual(json.loads(out.getvalue()), {"status": "pass", "passed": 7, "expected": 7})
 
     def test_rejects_symlink_components_before_git(self):
@@ -105,16 +108,38 @@ class ReferenceTests(unittest.TestCase):
                      result().stdout.replace(b"native_v2_pi", b"unrelated")):
             self.assertEqual(grade.verdict(subprocess.CompletedProcess([], 0, data)), (2, 0))
 
+    def test_bounds_output_before_failures_and_drains_large_diagnostics(self):
+        rows = result(101, 7).stdout
+        for expression, expected in (
+            (f"{rows!r} + b'\\nfailures:' + b'x' * 2000000", rows),
+            (f"{rows!r} + b'x' * 2000000", b""),
+        ):
+            with self.subTest(expression=expression):
+                script = f"import sys; sys.stdout.buffer.write({expression}); sys.exit(101)"
+                with subprocess.Popen([sys.executable, "-IB", "-c", script], stdout=subprocess.PIPE) as proc:
+                    output = grade.drain(proc, timeout=5)
+                    self.assertEqual(output, expected)
+                    self.assertEqual(proc.returncode, 101)
+
+    def test_deadline_covers_silent_pipe_and_wait_after_eof(self):
+        for close in ("", "os.close(1)"):
+            script = f"import os, time\n{close}\ntime.sleep(10)"
+            with subprocess.Popen([sys.executable, "-IB", "-c", script], stdout=subprocess.PIPE) as proc:
+                try:
+                    with self.assertRaises(subprocess.TimeoutExpired):
+                        grade.drain(proc, timeout=0.25)
+                finally:
+                    proc.kill()
+
     @unittest.skipUnless(os.name == "posix", "requires Unix process groups")
     def test_timeout_kills_process_group_without_leaking_logs(self):
         with (patch.object(grade, "prepare"),
               patch.object(subprocess, "Popen") as popen,
+              patch.object(grade, "drain", side_effect=subprocess.TimeoutExpired("private", 900)),
               patch.object(os, "killpg") as killpg,
               patch("sys.stdout", new_callable=io.StringIO) as out):
             proc = popen.return_value.__enter__.return_value
-            proc.communicate.side_effect = subprocess.TimeoutExpired("private", 900)
             self.assertEqual(grade.main([self.root, self.candidate]), 2)
-            proc.communicate.assert_called_once_with(timeout=900)
             killpg.assert_called_once_with(proc.pid, signal.SIGKILL)
             self.assertEqual(json.loads(out.getvalue()), {"status": "inconclusive", "passed": 0, "expected": 7})
 
