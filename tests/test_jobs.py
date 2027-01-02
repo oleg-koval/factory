@@ -47,6 +47,16 @@ class JobTests(unittest.TestCase):
 
         key = register("first")
         lookup = approval_id.lookup
+        partial = self.home / ("f"*64 + ".json")
+        partial.write_bytes(b'{"private":"incomplete')
+        with redirect_stderr(StringIO()) as warnings:
+            self.assertEqual(lookup(self.home, "demo", head, "implement"), key)
+        self.assertIn("malformed", warnings.getvalue())
+        self.assertNotIn("private", warnings.getvalue())
+        partial.unlink()
+        with patch.object(Path, "read_bytes", side_effect=PermissionError):
+            with self.assertRaisesRegex(ValueError, "unreadable"):
+                lookup(self.home, "demo", head, "implement")
         self.assertEqual(lookup(self.home, "demo", head, "implement"), key)
         for args in [("demo", head, "inspect"), ("other", head, "implement"), ("demo", "b"*40, "implement")]:
             with self.assertRaisesRegex(ValueError, "no matching"):

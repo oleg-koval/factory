@@ -112,7 +112,11 @@ python3 -IB service/approval_id.py "$slug" "$head" implement
 Use `inspect` for an inspection pack. This reads the registry locally and
 prints only the ID after verifying the manifest and bundle. It cannot register
 or submit work. If several packs match, consult the original review record.
-Confirm the exact brief, model and budget before handing the ID to the agent.
+Lookup scans all manifests to detect duplicates and hashes just the matching
+bundle. Invalid JSON produces a warning on stderr. An unreadable entry stops
+lookup because it could hide a second valid approval. Resolve access with the
+operator before retrying. Confirm the exact brief, model and budget before
+handing the ID to the agent.
 If no pack exists, follow the registration steps below. Share only the ID.
 
 ### Register one approved milestone
@@ -130,11 +134,17 @@ This creates an inspection job. To authorize implementation, review the exact
 brief, budget and model and add `--brief reviewed.txt --model "$model"` to
 the pack command. Inspect the JSON before registration. Transfer both files
 privately and check the approval file digest against the original ID. As the
-operator on the server, from the directory containing the pair, run
+operator on the server, stage the files on the registry filesystem and publish
+the manifest last. From the directory containing the pair, run
 
 ```sh
 echo "$id  $id.json" | sha256sum --check - &&
-sudo install -o root -g factory-jobs -m 0640 "$id.bundle" "$id.json" /etc/factory-jobs/
+registry=/etc/factory-jobs &&
+stage=$(sudo mktemp -d "$registry/.pack.XXXXXXXX") &&
+sudo install -o root -g factory-jobs -m 0640 "$id.bundle" "$id.json" "$stage/" &&
+sudo mv -T "$stage/$id.bundle" "$registry/$id.bundle" &&
+sudo mv -T "$stage/$id.json" "$registry/$id.json" &&
+sudo rmdir "$stage" &&
 python3 /opt/factory-jobs/service/client.py submit "$id" inspect
 ```
 
