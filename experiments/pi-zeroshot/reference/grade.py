@@ -81,10 +81,16 @@ def drain(proc, timeout=900):
     rows = {}
     pending = bytearray()
     discarding = False
+    diagnostics = False
     invalid = False
 
     def record(line):
-        nonlocal invalid
+        nonlocal diagnostics, invalid
+        if diagnostics:
+            return
+        if line.startswith(b"failures:"):
+            diagnostics = True
+            return
         if line.startswith(b"test result:") or not line.startswith(b"test "):
             return
         match = re.fullmatch(rb"test ([a-z0-9_:]+) \.\.\. (ok|FAILED)", line)
@@ -109,8 +115,14 @@ def drain(proc, timeout=900):
                     if complete:
                         discarding = False
                     continue
-                if len(pending) + len(part) > max_line:
-                    if pending.startswith(b"test ") or (not pending and part.startswith(b"test ")):
+                candidate = pending + part
+                if candidate.startswith(b"failures:"):
+                    diagnostics = True
+                    pending.clear()
+                    discarding = not complete
+                    continue
+                if len(candidate) > max_line:
+                    if candidate.startswith(b"test "):
                         invalid = True
                     pending.clear()
                     discarding = not complete

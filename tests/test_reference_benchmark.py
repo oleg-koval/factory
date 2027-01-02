@@ -122,6 +122,40 @@ class ReferenceTests(unittest.TestCase):
                     self.assertEqual(output, rows)
                     self.assertEqual(proc.returncode, 101)
 
+    def test_invalid_rows_make_output_inconclusive(self):
+        rows = result(101, 7).stdout
+        first_row = rows.splitlines()[0]
+        invalid_rows = (
+            first_row,
+            b"test native_v2_pi::unknown_test ... ok",
+            b"test native_v2_pi::tests::output_limit::malformed .. ok",
+        )
+        for invalid in invalid_rows:
+            with self.subTest(invalid=invalid):
+                script = f"import sys; sys.stdout.buffer.write({rows!r} + b'\\n' + {invalid!r}); sys.exit(101)"
+                with subprocess.Popen([sys.executable, "-IB", "-c", script], stdout=subprocess.PIPE) as proc:
+                    self.assertEqual(grade.drain(proc, timeout=5), b"")
+                    self.assertEqual(proc.returncode, 101)
+
+    def test_failure_diagnostics_after_marker_do_not_change_rows(self):
+        rows = result(101, 7).stdout
+        diagnostic = b"test native_v2_pi::unknown_test ... ok\n"
+        script = f"import sys; sys.stdout.buffer.write({rows!r} + b'\\nfailures:\\n' + {diagnostic!r}); sys.exit(101)"
+        with subprocess.Popen([sys.executable, "-IB", "-c", script], stdout=subprocess.PIPE) as proc:
+            self.assertEqual(grade.drain(proc, timeout=5), rows)
+            self.assertEqual(proc.returncode, 101)
+
+    def test_overlong_test_row_split_after_prefix_is_inconclusive(self):
+        rows = result(101, 7).stdout
+        # Force the first read to end after "te", then return the rest on the next read.
+        prefix = rows + b"x" * (8190 - len(rows) - 1) + b"\nte"
+        suffix = b"st " + b"x" * 200 + b"\n"
+        with subprocess.Popen([sys.executable, "-IB", "-c", "import sys; sys.stdout.buffer.write(b'x')"],
+                              stdout=subprocess.PIPE) as proc:
+            with patch.object(grade.os, "read", side_effect=[prefix, suffix, b""]):
+                self.assertEqual(grade.drain(proc, timeout=5), b"")
+            self.assertEqual(proc.returncode, 0)
+
     def test_deadline_covers_silent_pipe_and_wait_after_eof(self):
         for close in ("", "os.close(1)"):
             script = f"import os, time\n{close}\ntime.sleep(10)"
