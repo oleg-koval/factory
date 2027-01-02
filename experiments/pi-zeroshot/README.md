@@ -1,7 +1,8 @@
 # Replay one Factory fix with Pi
 
 For the three-way comparison with parallel review, repair and recovery, see the
-[milestone experiment](MILESTONES.md).
+[milestone experiment](MILESTONES.md). For a held-out test suite on a real
+Zeroshot fix, see the [Pi output-limit reference pack](reference/README.md).
 
 This experiment takes one part of Factory's regression workflow. A Pi worker
 edits a historical file. A separate Python probe checks the result. In Zeroshot
