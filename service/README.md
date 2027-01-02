@@ -99,6 +99,22 @@ return its state and history. Changing the task for the same ID is rejected.
 
 Preflight checks verify the Pi version and Zeroshot graph, while proof tests completion rules. These checks are independent; running one does not affect the other. Neither preflight nor proof calls a model.
 
+### Find a registered milestone ID
+
+If the original pack ID is missing, an operator with read access to the private
+registry can recover it on the worker using the reviewed milestone slug, full
+Git commit and task. Run from the installed Factory directory with Python 3.11+.
+
+```sh
+python3 -IB service/approval_id.py "$slug" "$head" implement
+```
+
+Use `inspect` for an inspection pack. This reads the registry locally and
+prints only the ID after verifying the manifest and bundle. It cannot register
+or submit work. If several packs match, consult the original review record.
+Confirm the exact brief, model and budget before handing the ID to the agent.
+If no pack exists, follow the registration steps below. Share only the ID.
+
 ### Register one approved milestone
 
 Use a clean, trusted phase 4 linked checkout. Commit any required test fixtures
