@@ -107,7 +107,8 @@ def main(args):
             work.mkdir()
             prepare(oracle, candidate, work)
             cmd = ["cargo", "test", "--locked", "--offline", "--color", "never", "-p", "zeroshot",
-                   "--lib", "output_limit::", "--", "--test-threads=1", "--color", "never"]
+                   "--lib", "--", "--exact", *sorted(EXPECTED),
+                   "--test-threads=1", "--color", "never"]
             env = os.environ.copy()
             env.pop("RUSTUP_TOOLCHAIN", None)
             with subprocess.Popen(cmd, cwd=work, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,

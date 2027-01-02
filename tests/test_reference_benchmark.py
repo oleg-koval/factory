@@ -70,7 +70,7 @@ class ReferenceTests(unittest.TestCase):
             for path in grade.TESTS:
                 self.assertEqual((work / grade.PI / path).read_bytes(), b"oracle")
             self.assertEqual(cmd, ["cargo", "test", "--locked", "--offline", "--color", "never",
-                                   "-p", "zeroshot", "--lib", "output_limit::", "--",
+                                   "-p", "zeroshot", "--lib", "--", "--exact", *sorted(grade.EXPECTED),
                                    "--test-threads=1", "--color", "never"])
             self.assertTrue(kwargs["start_new_session"])
             proc = MagicMock()
