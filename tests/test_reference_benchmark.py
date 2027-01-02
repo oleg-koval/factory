@@ -108,6 +108,28 @@ class ReferenceTests(unittest.TestCase):
                      result().stdout.replace(b"native_v2_pi", b"unrelated")):
             self.assertEqual(grade.verdict(subprocess.CompletedProcess([], 0, data)), (2, 0))
 
+    def test_failures_count_line_does_not_hide_passing_rows(self):
+        rows = result().stdout
+        for prefix in (b"", b"runner output\n"):
+            with self.subTest(prefix=prefix):
+                stdout = prefix + b"failures: 0\n" + rows
+                self.assertEqual(grade.verdict(subprocess.CompletedProcess([], 0, stdout)), (0, 7))
+                script = f"import sys; sys.stdout.buffer.write({stdout!r})"
+                with subprocess.Popen([sys.executable, "-IB", "-c", script], stdout=subprocess.PIPE) as proc:
+                    output = grade.drain(proc, timeout=5)
+                    self.assertEqual(grade.verdict(subprocess.CompletedProcess([], proc.returncode, output)), (0, 7))
+
+    def test_split_failures_prefix_is_classified_as_a_complete_line(self):
+        rows = result().stdout
+        padding = b"x" * (8192 - len(b"\nfailures:"))
+        for suffix, expected in ((b" 0\n", rows), (b"\n", b"")):
+            with self.subTest(suffix=suffix):
+                with subprocess.Popen([sys.executable, "-IB", "-c", "import sys; sys.stdout.write('x')"],
+                                      stdout=subprocess.PIPE) as proc:
+                    with patch.object(grade.os, "read", side_effect=[padding + b"\nfailures:", suffix + rows, b""]):
+                        self.assertEqual(grade.drain(proc, timeout=5), expected)
+        self.assertEqual(grade.verdict(subprocess.CompletedProcess([], 0, b"failures:\n" + rows)), (2, 0))
+
     def test_bounds_output_before_failures_and_drains_large_diagnostics(self):
         rows = result(101, 7).stdout
         for expression in (
@@ -140,8 +162,10 @@ class ReferenceTests(unittest.TestCase):
 
     def test_failure_diagnostics_after_marker_do_not_change_rows(self):
         rows = result(101, 7).stdout
-        diagnostic = b"test native_v2_pi::unknown_test ... ok\n"
-        script = f"import sys; sys.stdout.buffer.write({rows!r} + b'\\nfailures:\\n' + {diagnostic!r}); sys.exit(101)"
+        diagnostic = b"test native_v2_pi::unknown_test ... ok\n" + b"test " + b"x" * 500 + b"\n"
+        stdout = rows + b"\nfailures:\n" + diagnostic
+        self.assertEqual(grade.verdict(subprocess.CompletedProcess([], 101, stdout)), (1, 0))
+        script = f"import sys; sys.stdout.buffer.write({stdout!r}); sys.exit(101)"
         with subprocess.Popen([sys.executable, "-IB", "-c", script], stdout=subprocess.PIPE) as proc:
             self.assertEqual(grade.drain(proc, timeout=5), rows)
             self.assertEqual(proc.returncode, 101)

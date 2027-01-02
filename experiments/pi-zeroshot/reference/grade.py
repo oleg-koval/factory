@@ -62,7 +62,7 @@ def prepare(oracle, candidate, work):
 
 def verdict(result):
     # Ignore captured failure details, which may contain arbitrary text.
-    output = result.stdout.partition(b"\nfailures:")[0]
+    output = re.split(rb"^failures:$", result.stdout, maxsplit=1, flags=re.MULTILINE)[0]
     rows = re.findall(rb"^test ([a-z0-9_:]+) \.\.\. (ok|FAILED)$", output, re.MULTILINE)
     passed = sum(status == b"ok" for _, status in rows)
     if len(rows) == len(EXPECTED) and {name.decode() for name, _ in rows} == EXPECTED:
@@ -88,7 +88,7 @@ def drain(proc, timeout=900):
         nonlocal diagnostics, invalid
         if diagnostics:
             return
-        if line.startswith(b"failures:"):
+        if line == b"failures:":
             diagnostics = True
             return
         if line.startswith(b"test result:") or not line.startswith(b"test "):
@@ -115,12 +115,9 @@ def drain(proc, timeout=900):
                     if complete:
                         discarding = False
                     continue
-                candidate = pending + part
-                if candidate.startswith(b"failures:"):
-                    diagnostics = True
-                    pending.clear()
-                    discarding = not complete
+                if diagnostics:
                     continue
+                candidate = pending + part
                 if len(candidate) > max_line:
                     if candidate.startswith(b"test ") and not candidate.startswith(b"test result:"):
                         invalid = True
