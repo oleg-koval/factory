@@ -110,15 +110,16 @@ class ReferenceTests(unittest.TestCase):
 
     def test_bounds_output_before_failures_and_drains_large_diagnostics(self):
         rows = result(101, 7).stdout
-        for expression, expected in (
-            (f"{rows!r} + b'\\nfailures:' + b'x' * 2000000", rows),
-            (f"{rows!r} + b'x' * 2000000", b""),
+        for expression in (
+            f"{rows!r} + b'\\nfailures:' + b'x' * 2000000",
+            f"b'x' * 2000000 + b'\\n' + {rows!r}",
+            f"{rows!r} + b'\\n' + b'x' * 2000000",
         ):
             with self.subTest(expression=expression):
                 script = f"import sys; sys.stdout.buffer.write({expression}); sys.exit(101)"
                 with subprocess.Popen([sys.executable, "-IB", "-c", script], stdout=subprocess.PIPE) as proc:
                     output = grade.drain(proc, timeout=5)
-                    self.assertEqual(output, expected)
+                    self.assertEqual(output, rows)
                     self.assertEqual(proc.returncode, 101)
 
     def test_deadline_covers_silent_pipe_and_wait_after_eof(self):

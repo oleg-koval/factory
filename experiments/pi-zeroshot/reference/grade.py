@@ -74,14 +74,25 @@ def verdict(result):
 
 
 def drain(proc, timeout=900):
-    # Keep only the test rows. Continue draining even after the first failure
-    # marker so a large diagnostic cannot fill the pipe and stall the harness.
+    # Retain only expected test rows while draining all stdout to avoid pipe backpressure.
     deadline = time.monotonic() + timeout
-    prefix = bytearray()
-    marker = b"\nfailures:"
-    limit = 64 * 1024
-    # Leave room to recognize a marker split across reads right at the limit.
-    capacity = limit + len(marker)
+    expected = {name.encode() for name in EXPECTED}
+    max_line = max((len(name) for name in expected), default=0) + len(b"test  ... FAILED")
+    rows = {}
+    pending = bytearray()
+    discarding = False
+    invalid = False
+
+    def record(line):
+        nonlocal invalid
+        if line.startswith(b"test result:") or not line.startswith(b"test "):
+            return
+        match = re.fullmatch(rb"test ([a-z0-9_:]+) \.\.\. (ok|FAILED)", line)
+        if not match or match[1] not in expected or match[1] in rows:
+            invalid = True
+            return
+        rows[match[1]] = bytes(line)
+
     with selectors.DefaultSelector() as selector:
         selector.register(proc.stdout, selectors.EVENT_READ)
         while True:
@@ -91,11 +102,27 @@ def drain(proc, timeout=900):
             chunk = os.read(proc.stdout.fileno(), 8192)
             if not chunk:
                 break
-            if len(prefix) < capacity:
-                prefix.extend(chunk[:capacity - len(prefix)])
+            parts = chunk.split(b"\n")
+            for index, part in enumerate(parts):
+                complete = index < len(parts) - 1
+                if discarding:
+                    if complete:
+                        discarding = False
+                    continue
+                if len(pending) + len(part) > max_line:
+                    if pending.startswith(b"test ") or (not pending and part.startswith(b"test ")):
+                        invalid = True
+                    pending.clear()
+                    discarding = not complete
+                    continue
+                pending.extend(part)
+                if complete:
+                    record(bytes(pending))
+                    pending.clear()
+    if pending:
+        record(bytes(pending))
     proc.wait(timeout=max(0, deadline - time.monotonic()))
-    output = bytes(prefix).partition(marker)[0]
-    return output if len(output) <= limit else b""
+    return b"" if invalid or not rows else b"\n".join(rows.values()) + b"\n"
 
 
 def main(args):
