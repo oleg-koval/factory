@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import re
+import sys
 from pathlib import Path
 
 
@@ -14,8 +15,15 @@ def lookup(directory, slug, head, task):
     for path in directory.iterdir():
         if not re.fullmatch(r"[0-9a-f]{64}\.json", path.name) or path.is_symlink():
             continue
-        content = path.read_bytes()
-        spec = json.loads(content)
+        try:
+            content = path.read_bytes()
+            spec = json.loads(content)
+        except OSError as error:
+            # An unreadable manifest could hide a second valid approval.
+            raise ValueError(f"unreadable registry entry {path.name}") from error
+        except (ValueError, RecursionError):
+            print(f"Skipping malformed registry entry {path.name}", file=sys.stderr)
+            continue
         if not isinstance(spec, dict) or "runner" in spec or spec.get("action") != task or spec.get("head") != head:
             continue
         state = spec.get("state")
