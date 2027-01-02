@@ -114,6 +114,7 @@ class ReferenceTests(unittest.TestCase):
             f"{rows!r} + b'\\nfailures:' + b'x' * 2000000",
             f"b'x' * 2000000 + b'\\n' + {rows!r}",
             f"{rows!r} + b'\\n' + b'x' * 2000000",
+            f"{rows!r} + b'\\ntest result: ' + b'x' * 2000000",
         ):
             with self.subTest(expression=expression):
                 script = f"import sys; sys.stdout.buffer.write({expression}); sys.exit(101)"

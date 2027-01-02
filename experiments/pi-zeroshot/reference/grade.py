@@ -122,7 +122,7 @@ def drain(proc, timeout=900):
                     discarding = not complete
                     continue
                 if len(candidate) > max_line:
-                    if candidate.startswith(b"test "):
+                    if candidate.startswith(b"test ") and not candidate.startswith(b"test result:"):
                         invalid = True
                     pending.clear()
                     discarding = not complete
